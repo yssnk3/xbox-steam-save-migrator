@@ -253,6 +253,30 @@ export async function fetchCustomGames() {
   return apiFetch('/api/custom-games');
 }
 
+export interface CustomGameAnalysis {
+  ok: boolean;
+  installPath: string;
+  source: 'steam' | 'uwp' | 'unknown';
+  name: string;
+  nameSource: 'acf' | 'manifest' | 'folder';
+  steamAppId: string | null;
+  xboxPackageName: string | null;
+  steamCandidates: { rel: string; abs: string; evidence: string; score: number }[];
+  xboxCandidates: { pfn: string; wgsPath: string; evidence: string }[];
+  processNames: string[];
+  isLikelySaveDir: boolean;
+  hints: string[];
+}
+
+/** 从游戏本体安装目录自动定位存档候选（添加自定义游戏第一步）。 */
+export async function analyzeCustomGameApi(installPath: string): Promise<CustomGameAnalysis> {
+  return apiFetch('/api/custom-game/analyze', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ installPath }),
+  });
+}
+
 export async function addCustomGameApi(game: {
   name: string;
   steamSaveRelPath?: string;
@@ -272,6 +296,62 @@ export async function addCustomGameApi(game: {
 export async function deleteCustomGameApi(id: string) {
   return apiFetch(`/api/custom-games/${encodeURIComponent(id)}`, {
     method: 'DELETE',
+  });
+}
+
+// ===== 槽位移植 =====
+
+export interface SlotEntry {
+  /** Steam 端：文件名；Xbox 端：容器内的逻辑名 */
+  name?: string;
+  container?: string;
+  logicalFileName?: string;
+  abs?: string;
+  blobPath?: string;
+  size: number;
+  mtime: string;
+  slotNo: number | null;
+  kind: 'slot' | 'backup' | 'global';
+}
+
+export interface SlotsReport {
+  game: { id: string; name: string; category: string };
+  steamPath: string | null;
+  xboxPath: string | null;
+  steamSlots: SlotEntry[];
+  xboxSlots: SlotEntry[];
+  note: string;
+}
+
+export async function fetchSlots(gameId: string): Promise<SlotsReport> {
+  return apiFetch(`/api/slots?gameId=${encodeURIComponent(gameId)}`);
+}
+
+export interface SlotMapping { from: number; to: number }
+
+export interface SlotMigrateResponse {
+  success: boolean;
+  dryRun?: boolean;
+  message?: string;
+  plan?: { from: number; to: number; source: string; dest?: string; destName?: string; container?: string; logicalFileName?: string; sourceSize: number; backup?: boolean }[];
+  notes?: string[];
+  warnings?: string[];
+  backup?: { backupFileName: string; backupPath: string } | null;
+  verify?: VerifyReport;
+  result?: unknown;
+}
+
+export async function migrateSlotsApi(payload: {
+  gameId: string;
+  direction: 'xbox_to_steam' | 'steam_to_xbox';
+  mappings: SlotMapping[];
+  includeBackups?: boolean;
+  dryRun?: boolean;
+}): Promise<SlotMigrateResponse> {
+  return apiFetch('/api/migrate-slots', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   });
 }
 
