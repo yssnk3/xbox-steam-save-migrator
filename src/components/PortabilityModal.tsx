@@ -127,9 +127,9 @@ export const PortabilityModal: React.FC<PortabilityModalProps> = ({ game, onClos
  if (!game) return null;
 
  return (
- <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[rgba(15,15,15,0.6)]" onClick={onClose}>
+ <div className="overlay-glass fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
  <div
- className="bg-ink-surface border border-ink-border w-full max-w-2xl rounded-modal shadow-glass p-5 space-y-4 max-h-[85vh] overflow-auto"
+ className="glass-panel w-full max-w-2xl p-5 space-y-4 max-h-[85vh] overflow-auto"
  onClick={e => e.stopPropagation()}
  >
         {/* Header */}
