@@ -14,6 +14,7 @@ import { applyServerLayout, loadCachedLayout, useLayout } from './layout';
 import { GameGrid } from './components/GameGrid';
 import { SaveComparisonModal } from './components/SaveComparisonModal';
 import { PortabilityModal } from './components/PortabilityModal';
+import SlotMigrateModal from './components/SlotMigrateModal';
 import { BackupManager } from './components/BackupManager';
 import XboxLibraryPanel from './components/XboxLibraryPanel';
 import SettingsPanel from './components/SettingsPanel';
@@ -46,6 +47,7 @@ export const App: React.FC = () => {
 
  const [selectedGame, setSelectedGame] = useState<GameItem | null>(null);
  const [testGame, setTestGame] = useState<GameItem | null>(null);
+ const [slotGame, setSlotGame] = useState<GameItem | null>(null);
  const [isMigrating, setIsMigrating] = useState(false);
  const [showCustomGameModal, setShowCustomGameModal] = useState(false);
  const [logVisible, setLogVisible] = useState(false);
@@ -619,6 +621,7 @@ export const App: React.FC = () => {
             onSelectGame={setSelectedGame}
             onQuickMigrate={handleQuickMigrate}
             onTestGame={setTestGame}
+            onSlots={setSlotGame}
             isMigrating={isMigrating}
             highlightKey={searchTarget?.tab === 'games' ? searchTarget.key : null}
           />
@@ -673,6 +676,14 @@ export const App: React.FC = () => {
  <PortabilityModal
  game={testGame}
  onClose={() => setTestGame(null)}
+ />
+
+ <SlotMigrateModal
+ game={slotGame}
+ onClose={() => setSlotGame(null)}
+ onAddLog={addLog}
+ onMigrated={loadGames}
+ showConfirm={showConfirm}
  />
 
  <CustomGameModal
