@@ -168,9 +168,9 @@ const FailureAssistantModal: React.FC<FailureAssistantModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-[rgba(15,15,15,0.6)]" onClick={onClose} role="dialog" aria-modal="true">
+    <div className="overlay-glass fixed inset-0 z-[95] flex items-center justify-center p-4" onClick={onClose} role="dialog" aria-modal="true">
       <div
-        className="bg-ink-surface border border-ink-border w-full max-w-2xl rounded-modal shadow-glass overflow-hidden flex flex-col max-h-[85vh] modal-animate"
+        className="glass-panel w-full max-w-2xl overflow-hidden flex flex-col max-h-[85vh] modal-animate"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
