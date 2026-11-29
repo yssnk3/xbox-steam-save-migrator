@@ -40,7 +40,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <header
-      className="relative shrink-0 sticky top-0 z-20 flex items-center justify-between px-3 bg-ink-base/95 backdrop-blur-sm border-b border-ink-borderSoft"
+      className="surface-glass-topbar relative shrink-0 sticky top-0 z-20 flex items-center justify-between px-3 border-b border-ink-borderSoft"
       style={{ height: topbarHeight }}
     >
       {/* 下边缘拖拽调高度 */}
