@@ -512,9 +512,15 @@ function findSourceForLogicalName(xboxLogicalName, sources, sourcesByCore) {
  *
  * @param {Array<{fileName: string, filePath: string}>} inputFiles Steam-side saves
  * @param {string} targetWgsFolderPath Existing `wgs/<XUID_GUID>/` directory
- * @param {{ dryRun?: boolean }} [options] dryRun runs the EXACT same matching
- *   and returns the same report, but writes nothing (no blob copy, no mtime
- *   touches, no index patch). Used by the portability test / preview UI.
+ * @param {{ dryRun?: boolean, explicitMappings?: Array<{container: string, logicalFileName?: string, sourceFilePath: string}> }} [options]
+ *   dryRun runs the EXACT same matching and returns the same report, but writes
+ *   nothing (no blob copy, no mtime touches, no index patch). Used by the
+ *   portability test / preview UI.
+ *   explicitMappings switches to SLOT-LEVEL mode: instead of name-derived
+ *   matching over ALL containers, only the listed (container, logical) pairs
+ *   are written, from the given source file. Containers are matched by name
+ *   (case-insensitive); the blob must already exist in the target structure —
+ *   explicit mappings NEVER create containers. Used by the slot-migration API.
  */
 export function updateWgsInPlace(inputFiles, targetWgsFolderPath, options = {}) {
   const dryRun = Boolean(options.dryRun);
@@ -554,6 +560,25 @@ export function updateWgsInPlace(inputFiles, targetWgsFolderPath, options = {}) 
   const staged = [];
   const touchedContainers = [];
 
+  // SLOT-LEVEL mode: explicit (container, logical) → source-file mappings.
+  // Only these pairs are written; name-derived matching is skipped entirely.
+  const explicit = Array.isArray(options.explicitMappings) && options.explicitMappings.length > 0
+    ? options.explicitMappings : null;
+  const explicitByKey = new Map();
+  const explicitByContainer = new Map();
+  const appliedMappings = new Set();
+  if (explicit) {
+    for (const m of explicit) {
+      if (!m || !m.container || !m.sourceFilePath) continue;
+      const entry = { src: { fileName: path.basename(m.sourceFilePath), filePath: m.sourceFilePath }, id: m };
+      if (m.logicalFileName) {
+        explicitByKey.set(`${m.container.toLowerCase()}|${m.logicalFileName.toLowerCase()}`, entry);
+      } else if (!explicitByContainer.has(m.container.toLowerCase())) {
+        explicitByContainer.set(m.container.toLowerCase(), entry);
+      }
+    }
+  }
+
   for (const container of parsed.containers) {
     const dir = path.join(targetWgsFolderPath, container.guidHex);
     if (!fs.existsSync(dir)) {
@@ -565,11 +590,24 @@ export function updateWgsInPlace(inputFiles, targetWgsFolderPath, options = {}) 
     let touched = false;
     for (const m of mapped) {
       if (!m.blobPath) continue; // manifest points at a missing blob
-      // Logical-name first; when a game stores every blob under a generic
-      // logical name ("Data") but names the slot by CONTAINER (Little
-      // Nightmares), fall back to the container name as the slot identity.
-      let src = findSourceForLogicalName(m.logicalFileName, sources, sourcesByCore);
-      if (!src) src = findSourceForLogicalName(container.containerName, sources, sourcesByCore);
+      let src = null;
+      if (explicit) {
+        const hit = explicitByKey.get(`${container.containerName.toLowerCase()}|${m.logicalFileName.toLowerCase()}`)
+          || explicitByContainer.get(container.containerName.toLowerCase());
+        if (hit) {
+          src = hit.src;
+          appliedMappings.add(hit.id);
+          if (explicitByContainer.get(container.containerName.toLowerCase()) === hit) {
+            explicitByContainer.delete(container.containerName.toLowerCase());
+          }
+        }
+      } else {
+        // Logical-name first; when a game stores every blob under a generic
+        // logical name ("Data") but names the slot by CONTAINER (Little
+        // Nightmares), fall back to the container name as the slot identity.
+        src = findSourceForLogicalName(m.logicalFileName, sources, sourcesByCore);
+        if (!src) src = findSourceForLogicalName(container.containerName, sources, sourcesByCore);
+      }
       if (!src) continue;
 
       let writtenSize;
@@ -658,6 +696,12 @@ export function updateWgsInPlace(inputFiles, targetWgsFolderPath, options = {}) 
     else unusedSteamFiles.push(s.fileName);
   }
 
+  // Slot-level mode: report mappings whose target (container|logical) did not
+  // exist in the target structure so the route can refuse instead of guessing.
+  const failedMappings = explicit
+    ? explicit.filter(m => m && m.container && m.sourceFilePath && !appliedMappings.has(m))
+    : [];
+
   return {
     mode: dryRun ? 'dry-run' : 'in-place',
     targetWgsFolderPath,
@@ -666,6 +710,7 @@ export function updateWgsInPlace(inputFiles, targetWgsFolderPath, options = {}) 
     skippedContainers,
     unusedSteamFiles,
     historyBackups,
+    failedMappings,
   };
 }
 
