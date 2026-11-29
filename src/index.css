@@ -3,144 +3,220 @@
 @tailwind utilities;
 
 /* ============================================================
-   Notion 设计语言 token
+   Liquid Glass 设计语言 token
    - 浅色为默认（:root），深色由 [data-theme="dark"] 覆盖
    - 强调色由 [data-accent="..."] 覆盖 --ink-accent
    - 所有组件类与 Tailwind ink-* 引用这些变量，切换主题无需改组件
 
-   与旧版（新拟态）的关键差异：
-   1. 无双向柔和阴影：表面靠 1px 边框与极浅阴影区分，不做凸起/凹陷
-   2. 侧栏与内容区背景不同色（#F7F7F5 / #FFFFFF），靠色差划边界
-   3. 圆角收紧到 4px（控件）/ 6px（卡片），Notion 只在浮层用 8px
-   4. 文字主色是暖调近黑 #37352F，不是纯黑
+   与旧版（Notion 扁平）的关键差异：
+   1. 表面全部半透明 + backdrop-filter，玻璃材质靠环境光背景折射显形
+   2. 层级不再靠色差，而靠 tint 透明度 + 模糊强度 + 阴影高度（z-depth）
+   3. 每块玻璃顶部有 1px 镜面高光（specular），左上有斜向光斑
+   4. 圆角放大（控件 10px / 卡片 14px / 浮层 18px），动效带轻微弹性
+   5. 可读性护栏：面板 tint ≥0.55 不透明度，文字保持近实色；
+      不支持 backdrop-filter 的环境自动回退到实心表面
    ============================================================ */
 :root {
-  /* 表面层级：sidebar < base(内容) < elevated(卡片) < raised(浮起) */
-  --ink-sidebar: #F7F7F5;
-  --ink-base: #FFFFFF;
-  --ink-surface: #FFFFFF;
-  --ink-elevated: #F7F7F5;
-  --ink-raised: #EFEFED;
+  /* ---- 环境光背景（玻璃的"折射源"）---- */
+  --ambient-bg:
+    radial-gradient(44rem 44rem at 10% -10%, rgba(96, 148, 255, 0.22), transparent 62%),
+    radial-gradient(40rem 40rem at 108% 8%, rgba(38, 196, 184, 0.16), transparent 60%),
+    radial-gradient(56rem 44rem at 46% 118%, rgba(148, 112, 255, 0.16), transparent 62%),
+    linear-gradient(180deg, #f6f7fb 0%, #edf0f7 100%);
+  --ambient-bg-base: #eef0f6;
 
-  /* 文字：Notion 的暖灰阶 */
-  --ink-text: #37352F;
-  --ink-muted: #787774;
-  --ink-faint: #9B9A97;
+  /* ---- 玻璃材质参数 ---- */
+  --glass-blur: 22px;
+  --glass-saturate: 165%;
+  --glass-border: rgba(255, 255, 255, 0.68);
+  --glass-hairline: rgba(22, 28, 44, 0.1);
+  --glass-highlight: rgba(255, 255, 255, 0.9);
+  --glass-sheen: rgba(255, 255, 255, 0.5);
+  --glass-panel-gradient: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(255, 255, 255, 0.58) 42%,
+    rgba(255, 255, 255, 0.44) 100%
+  );
+  --glass-chrome-tint: rgba(255, 255, 255, 0.6);
+  --glass-strong-tint: rgba(255, 255, 255, 0.82);
+  --glass-fallback: #f7f8fb;
 
-  /* 边框 */
-  --ink-border: #E9E9E7;
-  --ink-border-soft: rgba(55, 53, 47, 0.09);
+  /* ---- 表面层级：透明度即深度（sidebar < surface < raised）---- */
+  --ink-sidebar: rgba(255, 255, 255, 0.62);
+  --ink-base: rgba(255, 255, 255, 0.46);
+  --ink-surface: rgba(255, 255, 255, 0.58);
+  --ink-elevated: rgba(255, 255, 255, 0.4);
+  --ink-raised: rgba(255, 255, 255, 0.78);
 
-  /* 实心按钮（反色） */
-  --ink-solid: #37352F;
-  --ink-solid-hover: #1F1E1B;
+  /* ---- 文字：近实色，保证在玻璃上 ≥4.5:1 ---- */
+  --ink-text: #1f2128;
+  --ink-muted: #575b66;
+  --ink-faint: #878b96;
 
-  /* 业务语义色：Notion 的柔和色板，不刺眼 */
-  --ink-success: #0F7B6C;
-  --ink-warning: #CB912F;
-  --ink-danger: #EB5757;
-  --ink-x2s: #0F7B6C;
-  --ink-s2x: #2383E2;
+  /* ---- 边框 ---- */
+  --ink-border: rgba(24, 30, 48, 0.1);
+  --ink-border-soft: rgba(24, 30, 48, 0.07);
 
-  /* 语义色浅底/边框（用于提示条、选中方向块） */
-  --ink-success-soft: rgba(15, 123, 108, 0.08);
-  --ink-success-border: rgba(15, 123, 108, 0.28);
-  --ink-danger-soft: rgba(235, 87, 87, 0.08);
-  --ink-danger-border: rgba(235, 87, 87, 0.3);
-  --ink-warning-soft: rgba(203, 145, 47, 0.1);
-  --ink-warning-border: rgba(203, 145, 47, 0.3);
-  --ink-accent-border: rgba(35, 131, 226, 0.35);
+  /* ---- 实心按钮（保持高对比：深色钮 + 浅色字）----
+     bg-ink-solid 走实色；.btn-primary 额外叠加渐变与高光 */
+  --ink-solid: #2c2f3a;
+  --ink-solid-hover: #3a3d4a;
+  --ink-solid-gradient: linear-gradient(160deg, #2c2f3a 0%, #1c1e26 100%);
+  --ink-solid-hover-gradient: linear-gradient(160deg, #3a3d4a 0%, #24262f 100%);
 
-  /* 强调色（由 data-accent 覆盖） */
-  --ink-accent: #2383E2;
-  --ink-accent-soft: rgba(35, 131, 226, 0.1);
+  /* ---- 业务语义色 ---- */
+  --ink-success: #0d7263;
+  --ink-warning: #a3690f;
+  --ink-danger: #d93a3a;
+  --ink-x2s: #0d7263;
+  --ink-s2x: #1f6fe0;
 
-  /* Notion 交互底色 */
-  --hover-bg: rgba(55, 53, 47, 0.06);
-  --active-bg: rgba(55, 53, 47, 0.08);
-  --selected-bg: rgba(55, 53, 47, 0.08);
+  --ink-success-soft: rgba(13, 114, 99, 0.1);
+  --ink-success-border: rgba(13, 114, 99, 0.3);
+  --ink-danger-soft: rgba(217, 58, 58, 0.1);
+  --ink-danger-border: rgba(217, 58, 58, 0.32);
+  --ink-warning-soft: rgba(163, 105, 15, 0.12);
+  --ink-warning-border: rgba(163, 105, 15, 0.32);
+  --ink-accent-border: rgba(35, 131, 226, 0.38);
 
-  /* 阴影：扁平，只用于浮层 */
+  --ink-accent: #1f6fe0;
+  --ink-accent-soft: rgba(31, 111, 224, 0.12);
+
+  /* ---- 交互底色：玻璃上用"白色光"提亮 ---- */
+  --hover-bg: rgba(255, 255, 255, 0.55);
+  --active-bg: rgba(255, 255, 255, 0.7);
+  --selected-bg: rgba(255, 255, 255, 0.66);
+
+  /* ---- 阴影：外层投影 + 顶部内嵌高光，构成 z-depth ---- */
   --shadow-raise: none;
-  --shadow-inset: none;
-  --shadow-card: 0 0 0 1px var(--ink-border-soft);
-  --shadow-float: rgba(15, 15, 15, 0.05) 0 0 0 1px,
-    rgba(15, 15, 15, 0.1) 0 3px 6px,
-    rgba(15, 15, 15, 0.2) 0 9px 24px;
-  --shadow-menu: rgba(15, 15, 15, 0.05) 0 0 0 1px,
-    rgba(15, 15, 15, 0.1) 0 3px 6px,
-    rgba(15, 15, 15, 0.2) 0 9px 24px;
+  --shadow-inset: inset 0 1px 0 var(--glass-highlight);
+  --shadow-card:
+    0 0 0 1px var(--glass-hairline),
+    inset 0 1px 0 var(--glass-highlight),
+    0 1px 2px rgba(16, 24, 40, 0.04),
+    0 6px 18px rgba(16, 24, 40, 0.07);
+  --shadow-float:
+    0 0 0 1px var(--glass-hairline),
+    inset 0 1px 0 var(--glass-highlight),
+    0 2px 6px rgba(16, 24, 40, 0.06),
+    0 12px 32px rgba(16, 24, 40, 0.14),
+    0 32px 72px rgba(16, 24, 40, 0.16);
+  --shadow-menu: var(--shadow-float);
 
-  --focus-ring: #2383E2;
+  /* ---- 动效曲线：玻璃的"流体感" ---- */
+  --ease-glass: cubic-bezier(0.32, 0.72, 0.28, 1);
+  --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+
+  --focus-ring: #1f6fe0;
   color-scheme: light;
 }
 
 [data-theme='dark'] {
-  --ink-sidebar: #202020;
-  --ink-base: #191919;
-  --ink-surface: #191919;
-  --ink-elevated: #252525;
-  --ink-raised: #2F2F2F;
+  --ambient-bg:
+    radial-gradient(46rem 46rem at 8% -12%, rgba(88, 118, 255, 0.2), transparent 62%),
+    radial-gradient(42rem 42rem at 106% 6%, rgba(24, 190, 190, 0.12), transparent 60%),
+    radial-gradient(58rem 46rem at 50% 120%, rgba(138, 92, 255, 0.14), transparent 62%),
+    linear-gradient(180deg, #0b0d15 0%, #090b11 100%);
+  --ambient-bg-base: #0a0c12;
 
-  --ink-text: #D4D4D4;
-  --ink-muted: #9B9B9B;
-  --ink-faint: #6F6F6F;
+  --glass-blur: 24px;
+  --glass-saturate: 150%;
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-hairline: rgba(255, 255, 255, 0.08);
+  --glass-highlight: rgba(255, 255, 255, 0.22);
+  --glass-sheen: rgba(255, 255, 255, 0.16);
+  --glass-panel-gradient: linear-gradient(
+    155deg,
+    rgba(38, 41, 54, 0.78) 0%,
+    rgba(28, 30, 40, 0.62) 42%,
+    rgba(24, 26, 34, 0.55) 100%
+  );
+  --glass-chrome-tint: rgba(20, 22, 30, 0.58);
+  --glass-strong-tint: rgba(30, 33, 44, 0.85);
+  --glass-fallback: #14161e;
 
-  --ink-border: #2F2F2F;
+  --ink-sidebar: rgba(20, 22, 30, 0.6);
+  --ink-base: rgba(16, 18, 26, 0.46);
+  --ink-surface: rgba(26, 28, 38, 0.58);
+  --ink-elevated: rgba(255, 255, 255, 0.06);
+  --ink-raised: rgba(42, 45, 58, 0.75);
+
+  --ink-text: #e7e8ee;
+  --ink-muted: #a7abb6;
+  --ink-faint: #7d8290;
+
+  --ink-border: rgba(255, 255, 255, 0.12);
   --ink-border-soft: rgba(255, 255, 255, 0.08);
 
-  --ink-solid: #E8E8E6;
-  --ink-solid-hover: #FFFFFF;
+  --ink-solid: #eceef4;
+  --ink-solid-hover: #ffffff;
+  --ink-solid-gradient: linear-gradient(160deg, #eceef4 0%, #d5d8e2 100%);
+  --ink-solid-hover-gradient: linear-gradient(160deg, #ffffff 0%, #e2e5ee 100%);
 
-  --ink-success: #4DAB9A;
-  --ink-warning: #D9A343;
-  --ink-danger: #FF7369;
-  --ink-x2s: #4DAB9A;
-  --ink-s2x: #529CCA;
+  --ink-success: #55c1ac;
+  --ink-warning: #e0b055;
+  --ink-danger: #ff7a70;
+  --ink-x2s: #55c1ac;
+  --ink-s2x: #6fb2e8;
 
-  --ink-success-soft: rgba(77, 171, 154, 0.12);
-  --ink-success-border: rgba(77, 171, 154, 0.35);
-  --ink-danger-soft: rgba(255, 115, 105, 0.12);
-  --ink-danger-border: rgba(255, 115, 105, 0.35);
-  --ink-warning-soft: rgba(217, 163, 67, 0.14);
-  --ink-warning-border: rgba(217, 163, 67, 0.35);
-  --ink-accent-border: rgba(82, 156, 202, 0.4);
+  --ink-success-soft: rgba(85, 193, 172, 0.12);
+  --ink-success-border: rgba(85, 193, 172, 0.36);
+  --ink-danger-soft: rgba(255, 122, 112, 0.12);
+  --ink-danger-border: rgba(255, 122, 112, 0.36);
+  --ink-warning-soft: rgba(224, 176, 85, 0.14);
+  --ink-warning-border: rgba(224, 176, 85, 0.36);
+  --ink-accent-border: rgba(111, 178, 232, 0.4);
 
-  --ink-accent: #529CCA;
-  --ink-accent-soft: rgba(82, 156, 202, 0.16);
+  --ink-accent: #6fb2e8;
+  --ink-accent-soft: rgba(111, 178, 232, 0.16);
 
-  --hover-bg: rgba(255, 255, 255, 0.055);
-  --active-bg: rgba(255, 255, 255, 0.08);
-  --selected-bg: rgba(255, 255, 255, 0.08);
+  --hover-bg: rgba(255, 255, 255, 0.07);
+  --active-bg: rgba(255, 255, 255, 0.1);
+  --selected-bg: rgba(255, 255, 255, 0.1);
 
-  --shadow-card: 0 0 0 1px var(--ink-border-soft);
-  --shadow-float: rgba(15, 15, 15, 0.4) 0 0 0 1px,
-    rgba(15, 15, 15, 0.5) 0 3px 6px,
-    rgba(15, 15, 15, 0.6) 0 9px 24px;
+  --shadow-card:
+    0 0 0 1px var(--glass-hairline),
+    inset 0 1px 0 var(--glass-highlight),
+    0 1px 2px rgba(0, 0, 0, 0.2),
+    0 6px 18px rgba(0, 0, 0, 0.28);
+  --shadow-float:
+    0 0 0 1px var(--glass-hairline),
+    inset 0 1px 0 var(--glass-highlight),
+    0 2px 6px rgba(0, 0, 0, 0.24),
+    0 12px 32px rgba(0, 0, 0, 0.4),
+    0 32px 72px rgba(0, 0, 0, 0.42);
   --shadow-menu: var(--shadow-float);
 
-  --focus-ring: #529CCA;
+  --focus-ring: #6fb2e8;
   color-scheme: dark;
 }
 
-/* 5 个预设强调色（Notion 色板，浅色下均满足对比度） */
-[data-accent='blue']    { --ink-accent: #2383E2; --ink-accent-soft: rgba(35, 131, 226, 0.1); }
-[data-accent='green']   { --ink-accent: #0F7B6C; --ink-accent-soft: rgba(15, 123, 108, 0.1); }
-[data-accent='orange']  { --ink-accent: #D9730D; --ink-accent-soft: rgba(217, 115, 13, 0.1); }
-[data-accent='violet']  { --ink-accent: #6940A5; --ink-accent-soft: rgba(105, 64, 165, 0.1); }
+/* 5 个预设强调色（浅色下均满足对比度） */
+[data-accent='blue']    { --ink-accent: #1f6fe0; --ink-accent-soft: rgba(31, 111, 224, 0.12); }
+[data-accent='green']   { --ink-accent: #0d7263; --ink-accent-soft: rgba(13, 114, 99, 0.12); }
+[data-accent='orange']  { --ink-accent: #c2620a; --ink-accent-soft: rgba(194, 98, 10, 0.12); }
+[data-accent='violet']  { --ink-accent: #6d46c0; --ink-accent-soft: rgba(109, 70, 192, 0.12); }
 [data-accent='neutral'] {
-  --ink-accent: var(--ink-text);
-  --ink-accent-soft: rgba(55, 53, 47, 0.08);
+  --ink-accent: #2c2f3a;
+  --ink-accent-soft: rgba(44, 47, 58, 0.1);
 }
 
-[data-theme='dark'][data-accent='blue']   { --ink-accent: #529CCA; --ink-accent-soft: rgba(82, 156, 202, 0.16); }
-[data-theme='dark'][data-accent='green']  { --ink-accent: #4DAB9A; --ink-accent-soft: rgba(77, 171, 154, 0.16); }
-[data-theme='dark'][data-accent='orange'] { --ink-accent: #D9A343; --ink-accent-soft: rgba(217, 163, 67, 0.16); }
-[data-theme='dark'][data-accent='violet'] { --ink-accent: #9A6DD7; --ink-accent-soft: rgba(154, 109, 215, 0.16); }
+[data-theme='dark'][data-accent='blue']   { --ink-accent: #6fb2e8; --ink-accent-soft: rgba(111, 178, 232, 0.16); }
+[data-theme='dark'][data-accent='green']  { --ink-accent: #55c1ac; --ink-accent-soft: rgba(85, 193, 172, 0.16); }
+[data-theme='dark'][data-accent='orange'] { --ink-accent: #e0b055; --ink-accent-soft: rgba(224, 176, 85, 0.16); }
+[data-theme='dark'][data-accent='violet'] { --ink-accent: #a985ef; --ink-accent-soft: rgba(169, 133, 239, 0.16); }
 
 @layer base {
+  html {
+    /* 键盘 Tab 滚动定位时避开粘性顶栏（WCAG 2.2 focus-not-obscured） */
+    scroll-padding-top: 64px;
+  }
+
   body {
-    background-color: var(--ink-base);
+    background-color: var(--ambient-bg-base);
+    background-image: var(--ambient-bg);
+    background-attachment: fixed;
     color: var(--ink-text);
     font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI',
       Helvetica, 'Apple Color Emoji', Arial, sans-serif, 'Apple Color Emoji',
@@ -150,91 +226,183 @@
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: background-color 0.2s var(--ease-glass), color 0.2s var(--ease-glass);
   }
 
-  /* Notion 的标题字重阶梯：600 → 500 → 400 */
   h1, h2, h3, h4 {
     letter-spacing: -0.01em;
   }
 }
 
 @layer components {
-  /* ---------- 表面 ---------- */
-  /* 卡片：白底 + 1px 边框，无阴影（Notion 的默认卡片形态） */
+  /* ---------- 表面：半透明即深度，不再靠不透明色差 ---------- */
   .panel {
-    background-color: var(--ink-surface);
-    border: 1px solid var(--ink-border);
-    border-radius: 6px;
+    background: var(--glass-panel-gradient);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    border: 1px solid var(--glass-hairline);
+    border-radius: 14px;
+    box-shadow: var(--shadow-card);
+    position: relative;
   }
 
-  /* 兼容旧类名：凹陷改为「次级底色 + 边框」，不再有内阴影 */
+  /* 顶部镜面高光：玻璃的"受光边"。
+     backdrop-filter 已让宿主成为 stacking context，
+     z-index:-1 把高光压在背景之上、文字之下，避免冲淡正文对比度 */
+  .panel::before,
+  .glass-panel::before,
+  .surface-glass::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background:
+      linear-gradient(180deg, var(--glass-highlight), transparent 14%),
+      linear-gradient(115deg, var(--glass-sheen) 0%, transparent 30%);
+  }
+
   .panel-inset {
     background-color: var(--ink-elevated);
-    border: 1px solid var(--ink-border);
-    border-radius: 4px;
+    -webkit-backdrop-filter: blur(12px) saturate(var(--glass-saturate));
+    backdrop-filter: blur(12px) saturate(var(--glass-saturate));
+    border: 1px solid var(--ink-border-soft);
+    border-radius: 10px;
+  }
+
+  /* ---------- 侧边栏 / 顶栏骨架：玻璃薄板 ---------- */
+  .surface-glass {
+    background-color: var(--glass-chrome-tint);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  }
+
+  .surface-glass-topbar {
+    background-color: var(--glass-strong-tint);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  }
+
+  .surface-glass-strong {
+    background-color: var(--glass-strong-tint);
+    -webkit-backdrop-filter: blur(18px) saturate(var(--glass-saturate));
+    backdrop-filter: blur(18px) saturate(var(--glass-saturate));
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--shadow-card);
+  }
+
+  /* ---------- 浮层容器：最厚的一块玻璃 ---------- */
+  .glass-panel {
+    position: relative;
+    background: var(--glass-panel-gradient);
+    -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 6px)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(calc(var(--glass-blur) + 6px)) saturate(var(--glass-saturate));
+    border: 1px solid var(--glass-border);
+    border-radius: 18px;
+    box-shadow: var(--shadow-float);
+  }
+
+  /* ---------- 模态遮罩：暗色玻璃，聚焦内容 ---------- */
+  .overlay-glass {
+    background: rgba(12, 14, 20, 0.42);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
+    backdrop-filter: blur(10px) saturate(120%);
+  }
+  [data-theme='dark'] .overlay-glass {
+    background: rgba(4, 5, 9, 0.55);
   }
 
   /* ---------- 按钮 ---------- */
   .btn-primary {
-    background-color: var(--ink-solid);
-    color: var(--ink-base);
-    border-radius: 4px;
+    position: relative;
+    overflow: hidden;
+    background-image: var(--ink-solid-gradient);    color: var(--ink-base);
+    border-radius: 10px;
     font-weight: 500;
     font-size: 14px;
-    transition: background-color 0.1s ease;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.18),
+      0 1px 2px rgba(16, 24, 40, 0.18);
+    transition: background-image 0.18s var(--ease-glass), transform 0.18s var(--ease-spring), box-shadow 0.18s var(--ease-glass);
   }
   .btn-primary:hover:not(:disabled) {
-    background-color: var(--ink-solid-hover);
+    background-image: var(--ink-solid-hover-gradient);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      0 2px 6px rgba(16, 24, 40, 0.22),
+      0 8px 20px rgba(16, 24, 40, 0.14);
   }
   .btn-primary:active:not(:disabled) {
-    background-color: var(--ink-solid-hover);
-    transform: translateY(0.5px);
+    transform: translateY(1px) scale(0.99);
   }
   .btn-primary:disabled {
     opacity: 0.4;
     pointer-events: none;
   }
+  /* 高光扫过：一次 hover 一次 sheen，价格便宜但有"液态"感 */
+  .btn-primary::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -60%;
+    width: 45%;
+    height: 100%;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+    transform: skewX(-18deg);
+    transition: left 0.55s var(--ease-glass);
+    pointer-events: none;
+  }
+  .btn-primary:hover:not(:disabled)::after {
+    left: 130%;
+  }
 
   .btn-ghost {
-    background-color: transparent;
+    position: relative;
+    overflow: hidden;
+    background-color: var(--ink-elevated);
+    -webkit-backdrop-filter: blur(10px) saturate(var(--glass-saturate));
+    backdrop-filter: blur(10px) saturate(var(--glass-saturate));
     color: var(--ink-text);
     border: 1px solid var(--ink-border);
-    border-radius: 4px;
+    border-radius: 10px;
     font-weight: 500;
     font-size: 14px;
-    transition: background-color 0.1s ease, border-color 0.1s ease;
+    box-shadow: inset 0 1px 0 var(--glass-highlight);
+    transition: background-color 0.16s var(--ease-glass), border-color 0.16s var(--ease-glass), transform 0.16s var(--ease-spring);
   }
   .btn-ghost:hover:not(:disabled) {
     background-color: var(--hover-bg);
+    border-color: var(--ink-faint);
   }
   .btn-ghost:active:not(:disabled) {
     background-color: var(--active-bg);
+    transform: translateY(1px) scale(0.99);
   }
   .btn-ghost:disabled {
     opacity: 0.4;
     pointer-events: none;
   }
 
-  /* Notion 最常见的「无边框文字按钮」：只在 hover 出现底色 */
   .btn-text {
     background-color: transparent;
     color: var(--ink-muted);
-    border-radius: 4px;
-    transition: background-color 0.1s ease, color 0.1s ease;
+    border-radius: 10px;
+    transition: background-color 0.16s var(--ease-glass), color 0.16s var(--ease-glass);
   }
   .btn-text:hover:not(:disabled) {
     background-color: var(--hover-bg);
     color: var(--ink-text);
   }
 
-  /* ---------- 输入 ---------- */
+  /* ---------- 输入：下凹玻璃 ---------- */
   .input-inset {
     background-color: var(--ink-base);
     color: var(--ink-text);
     border: 1px solid var(--ink-border);
-    border-radius: 4px;
-    transition: border-color 0.1s ease, box-shadow 0.1s ease;
+    border-radius: 10px;
+    box-shadow: inset 0 1px 2px rgba(16, 24, 40, 0.06), inset 0 1px 0 var(--glass-highlight);
+    transition: border-color 0.16s var(--ease-glass), box-shadow 0.16s var(--ease-glass), background-color 0.16s var(--ease-glass);
   }
   .input-inset:hover {
     border-color: var(--ink-faint);
@@ -242,24 +410,25 @@
   .input-inset:focus {
     outline: none;
     border-color: var(--ink-accent);
-    box-shadow: 0 0 0 2px var(--ink-accent-soft);
+    box-shadow:
+      0 0 0 3px var(--ink-accent-soft),
+      inset 0 1px 2px rgba(16, 24, 40, 0.06);
   }
   .input-inset::placeholder {
     color: var(--ink-faint);
   }
 
-  /* ---------- 侧边栏条目 ---------- */
-  /* Notion：未选中无底色，hover 浅灰，选中浅灰 + 500 字重 */
+  /* ---------- 侧边栏条目：玻璃胶囊 ---------- */
   .nav-item {
     display: flex;
     align-items: center;
     gap: 8px;
     width: 100%;
     padding: 4px 8px;
-    border-radius: 4px;
+    border-radius: 10px;
     font-size: 14px;
     color: var(--ink-muted);
-    transition: background-color 0.08s ease, color 0.08s ease;
+    transition: background-color 0.16s var(--ease-glass), color 0.16s var(--ease-glass), box-shadow 0.16s var(--ease-glass);
     text-align: left;
   }
   .nav-item:hover {
@@ -270,13 +439,15 @@
     background-color: var(--selected-bg);
     color: var(--ink-text);
     font-weight: 500;
+    box-shadow:
+      inset 0 1px 0 var(--glass-highlight),
+      0 1px 3px rgba(16, 24, 40, 0.08);
   }
   .nav-item:disabled {
     opacity: 0.45;
     pointer-events: none;
   }
 
-  /* 分组标题：小号、灰色、hover 才显形 */
   .nav-group-label {
     font-size: 12px;
     font-weight: 500;
@@ -286,8 +457,8 @@
     align-items: center;
     justify-content: space-between;
     width: 100%;
-    border-radius: 4px;
-    transition: background-color 0.08s ease;
+    border-radius: 10px;
+    transition: background-color 0.16s var(--ease-glass);
   }
   .nav-group-label:hover {
     background-color: var(--hover-bg);
@@ -321,13 +492,13 @@
   .t-meta {
     font-size: 12px;
     font-weight: 400;
-    color: var(--ink-faint);
+    color: var(--ink-muted);
   }
   .t-mono {
     font-family: ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas,
       'Liberation Mono', monospace;
     font-size: 12px;
-    color: var(--ink-faint);
+    color: var(--ink-muted);
   }
 
   .row-divider {
@@ -337,29 +508,30 @@
     border-bottom: none;
   }
 
-  /* 列表行：Notion 的 hover 反馈统一靠浅底 */
   .list-row {
-    transition: background-color 0.08s ease;
+    transition: background-color 0.16s var(--ease-glass);
+    border-radius: 8px;
   }
   .list-row:hover {
     background-color: var(--hover-bg);
   }
 
-  /* 状态徽章 */
+  /* 状态徽章：玻璃胶囊 */
   .badge {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 0 6px;
+    padding: 0 8px;
     height: 20px;
-    border-radius: 3px;
+    border-radius: 999px;
     font-size: 12px;
     font-weight: 500;
     line-height: 20px;
     white-space: nowrap;
+    box-shadow: inset 0 1px 0 var(--glass-highlight);
   }
 
-  /* ---------- 语义提示块（提示条 / 方向选择卡片） ---------- */
+  /* ---------- 语义提示块 ---------- */
   .tone-success {
     background-color: var(--ink-success-soft);
     border: 1px solid var(--ink-success-border);
@@ -382,17 +554,9 @@
   }
 }
 
-/* 浮层容器：Notion 的多层阴影 */
-.glass-panel {
-  background: var(--ink-base);
-  border: 1px solid var(--ink-border);
-  border-radius: 8px;
-  box-shadow: var(--shadow-float);
-}
-
 @keyframes toast-slide-in {
-  from { opacity: 0; transform: translateY(-4px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes modal-fade-in {
@@ -401,19 +565,20 @@
 }
 
 @keyframes modal-pop-in {
-  from { opacity: 0; transform: translateY(4px) scale(0.99); }
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .modal-animate {
-  animation: modal-pop-in 0.12s ease-out;
+  animation: modal-pop-in 0.22s var(--ease-spring);
 }
 
-/* 焦点环：Notion 用 2px 半透明蓝 */
+/* 焦点环：2px 实线 + 柔光，玻璃上依然清晰 */
 *:focus-visible {
   outline: 2px solid var(--ink-accent);
-  outline-offset: 1px;
-  border-radius: 3px;
+  outline-offset: 2px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 5px var(--ink-accent-soft);
 }
 
 ::-webkit-scrollbar {
@@ -426,30 +591,50 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(55, 53, 47, 0.18);
-  border-radius: 5px;
+  background: rgba(24, 30, 48, 0.2);
+  border-radius: 999px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(55, 53, 47, 0.3);
+  background: rgba(24, 30, 48, 0.32);
   background-clip: content-box;
 }
 
 [data-theme='dark'] ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.18);
   background-clip: content-box;
 }
 
 [data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.3);
   background-clip: content-box;
 }
 
 ::selection {
   background-color: var(--ink-accent-soft);
   color: var(--ink-text);
+}
+
+/* ---------- 不支持 backdrop-filter 的环境：回退实心，保可读性 ---------- */
+@supports not ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
+  .panel,
+  .glass-panel,
+  .surface-glass,
+  .surface-glass-topbar,
+  .surface-glass-strong,
+  .panel-inset,
+  .btn-ghost {
+    background: var(--glass-fallback) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .panel::before,
+  .glass-panel::before,
+  .surface-glass::before {
+    display: none;
+  }
 }
 
 /* ---------- 拖拽手柄（布局个性化） ---------- */
@@ -464,7 +649,7 @@
   background: transparent;
   cursor: var(--drag-cursor, col-resize);
   touch-action: none; /* 触屏上禁用浏览器默认的滚动/缩放手势 */
-  transition: background-color 0.12s ease;
+  transition: background-color 0.12s var(--ease-glass);
 }
 
 .drag-handle::before {
@@ -478,13 +663,11 @@
   background-color: var(--ink-accent-soft);
 }
 
-/* 手柄的具体朝向由 data-edge 决定贴哪条边 */
 .drag-handle[data-edge='top'] { top: 0; left: 0; right: 0; height: 6px; }
 .drag-handle[data-edge='bottom'] { bottom: 0; left: 0; right: 0; height: 6px; }
 .drag-handle[data-edge='left'] { left: 0; top: 0; bottom: 0; width: 6px; }
 .drag-handle[data-edge='right'] { right: 0; top: 0; bottom: 0; width: 6px; }
 
-/* 角：占 14×14，同时按住两个轴 */
 .drag-handle[data-edge='top-left'],
 .drag-handle[data-edge='top-right'],
 .drag-handle[data-edge='bottom-left'],
@@ -497,27 +680,28 @@
 .drag-handle[data-edge='bottom-left'] { bottom: 0; left: 0; }
 .drag-handle[data-edge='bottom-right'] { bottom: 0; right: 0; }
 
-/* 拖动期间锁全局光标，避免划过其它元素时闪回默认箭头 */
 body.dragging,
 body.dragging * {
   cursor: var(--drag-cursor, col-resize) !important;
   user-select: none !important;
 }
 
-/* 拖动中浮出的实时数值气泡 */
 .drag-tooltip {
   position: fixed;
   z-index: 9999;
   pointer-events: none;
-  background: var(--ink-text);
-  color: var(--ink-base);
+  background: rgba(24, 26, 34, 0.9);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: #f4f5f8;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   font-family: var(--font-mono, ui-monospace, monospace);
-  padding: 2px 6px;
-  border-radius: 4px;
+  padding: 3px 8px;
+  border-radius: 8px;
   white-space: nowrap;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
 }
 
 /* 尊重系统「减少动态效果」 */
@@ -527,5 +711,8 @@ body.dragging * {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+  .btn-primary::after {
+    display: none;
   }
 }

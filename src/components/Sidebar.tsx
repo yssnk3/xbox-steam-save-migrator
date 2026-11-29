@@ -76,7 +76,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <aside
-      className="relative shrink-0 h-screen sticky top-0 flex flex-col bg-ink-sidebar border-r border-ink-borderSoft select-none"
+      className="surface-glass relative shrink-0 h-screen sticky top-0 flex flex-col border-r border-ink-borderSoft select-none"
       style={{ width: sidebarWidth }}
     >
       {/* 右边缘拖拽调宽 */}
@@ -84,7 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* ---------- 固定区：工作区头 ---------- */}
       <div className="shrink-0 px-2 pt-3 pb-1">
         <button className="nav-item" style={{ paddingLeft: 6 }} title="Steam ↔ Xbox 存档移植">
-          <div className="w-6 h-6 rounded-[4px] bg-ink-text flex items-center justify-center shrink-0">
+          <div className="w-6 h-6 rounded-[9px] bg-ink-text flex items-center justify-center shrink-0">
             <Gamepad2 className="w-3.5 h-3.5 text-ink-base stroke-[2]" />
           </div>
           <div className="min-w-0 flex-1 text-left">

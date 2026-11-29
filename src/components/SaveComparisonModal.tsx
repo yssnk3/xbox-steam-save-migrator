@@ -99,13 +99,13 @@ export const SaveComparisonModal: React.FC<SaveComparisonModalProps> = ({
 
  return (
  <div
- className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[rgba(15,15,15,0.6)]"
+ className="overlay-glass fixed inset-0 z-50 flex items-center justify-center p-4"
  onClick={handleBackdropClick}
  role="dialog"
  aria-modal="true"
  aria-label={`存档对比 — ${game.name}`}
  >
- <div className="bg-ink-surface border border-ink-border w-full max-w-4xl rounded-modal overflow-hidden relative modal-animate">
+ <div className="glass-panel w-full max-w-4xl overflow-hidden relative modal-animate">
 
  {/* Modal Header */}
  <div className="px-6 py-4 border-b border-ink-border flex items-center justify-between">

@@ -54,10 +54,10 @@ export default {
         },
       },
       borderRadius: {
-        // Notion 规范：控件 4px、卡片 6px、浮层 8px
-        card: '6px',
-        btn: '4px',
-        modal: '8px',
+        // Liquid Glass 规范：控件 10px、卡片 14px、浮层 18px
+        card: '14px',
+        btn: '10px',
+        modal: '18px',
       },
       boxShadow: {
         raise: 'none',

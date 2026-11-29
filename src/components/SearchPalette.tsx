@@ -131,14 +131,14 @@ export const SearchPalette: React.FC<SearchPaletteProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-start justify-center pt-[12vh] px-4 bg-[rgba(15,15,15,0.5)]"
+      className="overlay-glass fixed inset-0 z-[120] flex items-start justify-center pt-[12vh] px-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="搜索游戏"
     >
       <div
-        className="w-full max-w-xl bg-ink-base border border-ink-border rounded-modal shadow-glass overflow-hidden"
+        className="glass-panel w-full max-w-xl overflow-hidden"
         onClick={e => e.stopPropagation()}
       >
         {/* 输入区 */}

@@ -14,10 +14,10 @@ const ToastContext = createContext<(message: string, type?: ToastType) => void>(
 export const useToast = () => useContext(ToastContext);
 
 const TOAST_STYLES: Record<ToastType, { icon: React.ReactNode; bar: string; text: string; bg: string }> = {
- success: { icon: <CheckCircle2 className="w-4 h-4 text-ink-success" />, bar: 'border-l-[color:var(--ink-success)]', text: 'text-ink-text', bg: 'bg-ink-base/95 backdrop-blur-sm ' },
- error: { icon: <XCircle className="w-4 h-4 text-ink-danger" />, bar: 'border-l-[color:var(--ink-danger)]', text: 'text-ink-text', bg: 'bg-ink-base/95 backdrop-blur-sm ' },
- warning: { icon: <AlertTriangle className="w-4 h-4 text-ink-warning" />, bar: 'border-l-[color:var(--ink-warning)]', text: 'text-ink-text', bg: 'bg-ink-base/95 backdrop-blur-sm ' },
- info: { icon: <Info className="w-4 h-4 text-ink-accent" />, bar: 'border-l-[color:var(--ink-accent)]', text: 'text-ink-text', bg: 'bg-ink-base/95 backdrop-blur-sm ' },
+ success: { icon: <CheckCircle2 className="w-4 h-4 text-ink-success" />, bar: 'border-l-[color:var(--ink-success)]', text: 'text-ink-text', bg: 'surface-glass-strong ' },
+ error: { icon: <XCircle className="w-4 h-4 text-ink-danger" />, bar: 'border-l-[color:var(--ink-danger)]', text: 'text-ink-text', bg: 'surface-glass-strong ' },
+ warning: { icon: <AlertTriangle className="w-4 h-4 text-ink-warning" />, bar: 'border-l-[color:var(--ink-warning)]', text: 'text-ink-text', bg: 'surface-glass-strong ' },
+ info: { icon: <Info className="w-4 h-4 text-ink-accent" />, bar: 'border-l-[color:var(--ink-accent)]', text: 'text-ink-text', bg: 'surface-glass-strong ' },
 };
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {

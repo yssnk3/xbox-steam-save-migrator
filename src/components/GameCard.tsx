@@ -1,13 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { GameItem } from '../types';
 import { openFolder, launchXboxGame } from '../services/api';
-import { ArrowRight, ArrowLeft, Folder, Search, Gamepad2, FlaskConical, Play, Loader2 } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Folder, Search, Gamepad2, FlaskConical, Play, Loader2, Layers } from 'lucide-react';
 
 interface GameCardProps {
   game: GameItem;
   onInspectGame: (game: GameItem) => void;
   onQuickMigrate: (game: GameItem, direction: 'xbox_to_steam' | 'steam_to_xbox') => void;
   onTestGame?: (game: GameItem) => void;
+  /** 打开槽位移植弹窗（多存档栏位逐槽搬运） */
+  onSlots?: (game: GameItem) => void;
   isMigrating: boolean;
   /** 搜索跳转后短暂高亮该行 */
   highlighted?: boolean;
@@ -70,7 +72,7 @@ const SideColumn: React.FC<{
   </div>
 );
 
-export const GameCard: React.FC<GameCardProps> = ({ game, onInspectGame, onQuickMigrate, onTestGame, isMigrating, highlighted = false, onError }) => {
+export const GameCard: React.FC<GameCardProps> = ({ game, onInspectGame, onQuickMigrate, onTestGame, onSlots, isMigrating, highlighted = false, onError }) => {
   const [iconFailed, setIconFailed] = useState(false);
   const [launching, setLaunching] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -166,7 +168,7 @@ export const GameCard: React.FC<GameCardProps> = ({ game, onInspectGame, onQuick
 
         {/* 身份列 */}
         <div className="flex items-center gap-2.5 min-w-0 xl:w-56 xl:shrink-0">
-          <div className="w-8 h-8 rounded-[5px] shrink-0 overflow-hidden border border-ink-border bg-ink-base flex items-center justify-center">
+          <div className="w-8 h-8 rounded-[9px] shrink-0 overflow-hidden border border-ink-border bg-ink-base flex items-center justify-center">
             {game.iconUrl && !iconFailed ? (
               <img
                 src={game.iconUrl}
@@ -256,6 +258,17 @@ export const GameCard: React.FC<GameCardProps> = ({ game, onInspectGame, onQuick
             >
               <FlaskConical className="w-3.5 h-3.5" />
               预演
+            </button>
+          )}
+          {onSlots && (
+            <button
+              onClick={() => onSlots(game)}
+              disabled={isMigrating}
+              title={isMigrating ? '正在执行其他移植...' : '槽位移植：多存档栏位逐槽搬运，支持跨槽映射'}
+              className="flex items-center gap-1 px-2.5 py-1.5 text-[12px] btn-ghost disabled:opacity-50"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              槽位
             </button>
           )}
           <button
