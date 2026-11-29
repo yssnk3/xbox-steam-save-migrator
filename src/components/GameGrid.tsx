@@ -10,12 +10,14 @@ interface GameGridProps {
   onSelectGame: (game: GameItem) => void;
   onQuickMigrate: (game: GameItem, direction: 'xbox_to_steam' | 'steam_to_xbox') => void;
   onTestGame?: (game: GameItem) => void;
+  /** 打开槽位移植弹窗 */
+  onSlots?: (game: GameItem) => void;
   isMigrating: boolean;
   /** 搜索跳转后要高亮的游戏 id */
   highlightKey?: string | null;
 }
 
-export const GameGrid: React.FC<GameGridProps> = ({ games, onSelectGame, onQuickMigrate, onTestGame, isMigrating, highlightKey }) => {
+export const GameGrid: React.FC<GameGridProps> = ({ games, onSelectGame, onQuickMigrate, onTestGame, onSlots, isMigrating, highlightKey }) => {
   const toast = useToast();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'detected' | 'both'>('detected');
@@ -157,6 +159,7 @@ export const GameGrid: React.FC<GameGridProps> = ({ games, onSelectGame, onQuick
               onInspectGame={onSelectGame}
               onQuickMigrate={onQuickMigrate}
               onTestGame={onTestGame}
+              onSlots={onSlots}
               isMigrating={isMigrating}
               highlighted={highlightKey === game.id}
               onError={(msg) => toast(msg, 'error')}
