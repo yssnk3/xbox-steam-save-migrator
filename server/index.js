@@ -10,6 +10,8 @@ import { extractWgsToFolder, parseContainersIndex, parseContainerFolderFiles, up
 import { listSteamCloudMirrors, predictSteamToXbox, predictXboxToSteam } from './portability.js';
 import { createBackup, listBackups, restoreBackup, restoreBackupAuto, deleteBackup, pruneBackups } from './backupManager.js';
 import { addCustomGame, deleteCustomGame, getCustomGames } from './customGamesStore.js';
+import { analyzeInstallFolder } from './customGameAnalyzer.js';
+import { enumerateSteamSlots, enumerateXboxSlots } from './slotModel.js';
 import { checkGameRunning, checkPlatformClient, closePlatformClient } from './processCheck.js';
 import { friendlyError } from './errorMessages.js';
 import { identifySavePath, resolveCounterpartPath, findGameById } from './gameIdentifier.js';
@@ -449,6 +451,20 @@ app.get('/api/steam-icon/:appId', async (req, res) => {
 // API: User-defined games for scan fallback
 app.get('/api/custom-games', (req, res) => {
   res.json({ success: true, games: getCustomGames() });
+});
+
+// API: 从游戏本体安装目录自动定位存档 —— 「添加自定义游戏」的第一步。
+// 用户只选安装目录（如 steamapps\common\<游戏>），工具识别来源（Steam/UWP）
+// 并给出可持久化的存档候选（%STEAM_USERDATA% / PFN 形式，与扫描器对齐）。
+app.post('/api/custom-game/analyze', (req, res) => {
+  const { installPath } = req.body || {};
+  try {
+    const result = analyzeInstallFolder(installPath);
+    if (!result.ok) return res.status(400).json({ success: false, error: result.error });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: friendlyError(err) });
+  }
 });
 
 app.post('/api/custom-games', (req, res) => {
@@ -1019,6 +1035,222 @@ const renamed = applySteamFileNameNormalization(result.extractedFiles, steamPath
     }
   } catch (err) {
     console.error('Migration Error:', err);
+    res.status(500).json({ success: false, error: friendlyError(err) });
+  }
+});
+
+// API: 槽位枚举 —— 多存档游戏「槽位移植」的第一步。
+// 零配置：槽位从实际存档文件（Steam）/容器（Xbox）枚举，global 类不参与移植。
+app.get('/api/slots', (req, res) => {
+  const gameId = req.query.gameId;
+  const customSteamPath = req.query.customSteamPath || null;
+  const customXboxPath = req.query.customXboxPath || null;
+  if (!gameId) return res.status(400).json({ success: false, error: '请提供 gameId' });
+  try {
+    const gamesData = scanInstalledGames();
+    const game = gamesData.games.find(g => g.id === gameId);
+    if (!game) return res.status(404).json({ success: false, error: `未找到游戏 ${gameId}（可能本机未检测到）` });
+    const steamPath = customSteamPath || game.steamSavePath;
+    const xboxPath = customXboxPath || game.xboxWgsPath;
+    const steamSlots = (steamPath && fs.existsSync(steamPath)) ? enumerateSteamSlots(steamPath) : [];
+    const xboxSlots = (xboxPath && fs.existsSync(xboxPath) && hasExistingWgsStructure(xboxPath)) ? enumerateXboxSlots(xboxPath) : [];
+    res.json({
+      success: true,
+      game: { id: game.id, name: game.name, category: game.category },
+      steamPath, xboxPath, steamSlots, xboxSlots,
+      note: '槽位从实际文件/容器枚举：slot=存档栏，backup=滚动备份，global（sharedData 等）不参与槽位移植。',
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: friendlyError(err) });
+  }
+});
+
+// API: 槽位移植 —— 单槽与跨槽映射（源端第 N 栏 → 目标端第 M 栏）。
+// Steam 端槽=文件，Xbox 端槽=容器；只写选定栏位，其余栏位/全局容器一律不动。
+app.post('/api/migrate-slots', async (req, res) => {
+  const { gameId, direction, customSteamPath, customXboxPath, mappings, includeBackups = false, dryRun = false } = req.body || {};
+  if (!gameId || !direction || !['xbox_to_steam', 'steam_to_xbox'].includes(direction)) {
+    return res.status(400).json({ success: false, error: '请提供 gameId 与有效 direction' });
+  }
+  if (!Array.isArray(mappings) || mappings.length === 0) {
+    return res.status(400).json({ success: false, error: '请至少提供一条槽位映射（mappings）' });
+  }
+  const norm = mappings.map(m => ({ from: Number(m?.from), to: Number(m?.to) }));
+  if (norm.some(m => !Number.isInteger(m.from) || !Number.isInteger(m.to) || m.from < 1 || m.to < 1)) {
+    return res.status(400).json({ success: false, error: '槽位编号必须为从 1 开始的整数' });
+  }
+  const dests = norm.map(m => m.to);
+  if (new Set(dests).size !== dests.length) {
+    return res.status(400).json({ success: false, error: '存在重复的目标槽位：一次移植中每个目标栏只能被写入一次' });
+  }
+
+  try {
+    const gamesData = scanInstalledGames();
+    const game = gamesData.games.find(g => g.id === gameId);
+    if (!game) return res.status(404).json({ success: false, error: `未找到游戏 ${gameId}` });
+    const refusal = migrationRefusalFor(game);
+    if (refusal) return res.status(400).json({ success: false, code: 'CONVERSION_REQUIRED', error: `《${game.name}》${refusal}` });
+    if (direction === 'steam_to_xbox' && game.steamXboxByteIncompatible) {
+      return res.status(400).json({ success: false, code: 'BYTE_INCOMPATIBLE', error: `《${game.name}》两端存档字节格式不兼容，已阻止写入。` });
+    }
+
+    const targetSide = direction === 'xbox_to_steam' ? 'steam' : 'xbox';
+    if (sendPreflightError(res, await preflightWrite({
+      targetSide, gameName: game.name, processNames: game.processNames || [],
+    }))) return;
+
+    const steamPath = customSteamPath || game.steamSavePath;
+    const xboxPath = customXboxPath || game.xboxWgsPath;
+    const steamSlots = (steamPath && fs.existsSync(steamPath)) ? enumerateSteamSlots(steamPath) : [];
+    const xboxSlots = (xboxPath && fs.existsSync(xboxPath) && hasExistingWgsStructure(xboxPath)) ? enumerateXboxSlots(xboxPath) : [];
+
+    // ---- Xbox → Steam：源 = save{from} 容器 blob；目标 = user{to}.dat ----
+    if (direction === 'xbox_to_steam') {
+      const srcOf = (slotNo, kind) => xboxSlots.find(s => s.kind === kind && s.slotNo === slotNo) || null;
+      const plan = [];
+      const errors = [];
+      const notes = [];
+      for (const m of norm) {
+        const src = srcOf(m.from, 'slot');
+        if (!src) {
+          const available = [...new Set(xboxSlots.filter(s => s.kind === 'slot' && s.slotNo).map(s => s.slotNo))].join('、') || '无';
+          errors.push(`Xbox 端不存在第 ${m.from} 栏（可用槽位：${available}）`);
+          continue;
+        }
+        const destName = `user${m.to}.dat`;
+        const dest = path.join(steamPath || '', destName);
+        if (!steamPath || !fs.existsSync(dest)) {
+          errors.push(`Steam 端不存在第 ${m.to} 栏（${destName}）。请先在游戏内新建该栏位存档后再移植——工具不会凭空创建槽位文件。`);
+          continue;
+        }
+        plan.push({ from: m.from, to: m.to, source: src.blobPath, dest, destName, sourceSize: src.size });
+        if (includeBackups) {
+          const bakSrc = srcOf(m.from, 'backup');
+          if (bakSrc) {
+            const bakName = `user${m.to}.dat.bak1`;
+            plan.push({ from: m.from, to: m.to, source: bakSrc.blobPath, dest: path.join(steamPath, bakName), destName: bakName, sourceSize: bakSrc.size, backup: true });
+          } else {
+            notes.push(`第 ${m.from} 栏在 Xbox 端没有备份容器（restore），已跳过备份同步`);
+          }
+        }
+      }
+      if (errors.length) return res.status(400).json({ success: false, code: 'SLOT_NOT_FOUND', error: errors.join('；') });
+      if (!steamPath || !fs.existsSync(steamPath)) return res.status(400).json({ success: false, error: `Steam 存档目录不存在：${steamPath}` });
+
+      if (dryRun) {
+        return res.json({ success: true, dryRun: true, direction, mappings: norm, plan, notes, warnings: [] });
+      }
+
+      let backupInfo = null;
+      if (fs.existsSync(steamPath)) {
+        backupInfo = await backupAndPrune(steamPath, gameId, 'steam', { restoreTargetPath: steamPath, direction: 'slot_migrate', gameName: game.name });
+      }
+      const landed = [];
+      for (const p of plan) {
+        copyFileAtomic(p.source, p.dest);
+        try { fs.utimesSync(p.dest, new Date(), new Date()); } catch {}
+        let md5Match = 'unchecked';
+        try { md5Match = fileMd5(p.dest) === fileMd5(p.source); } catch {}
+        landed.push({ name: p.destName, original: path.basename(p.source), size: fs.statSync(p.dest).size, path: p.dest, md5Match, backup: Boolean(p.backup), from: p.from, to: p.to });
+      }
+      const mainFiles = landed.filter(f => !f.backup);
+      const mirrors = syncSteamCloudMirrors(mainFiles, steamPath, game.steamAppId);
+      if (mirrors.length > 0) landed.push(...mirrors);
+      const verify = buildVerify(null, {
+        files: landed,
+        targetPath: steamPath,
+        note: '槽位移植完成：仅写入选定栏位，其余栏位未动。MD5 对比结果见明细（未校验项不代表一致）。存档能否被游戏读取，需启动游戏读档确认一次。',
+      });
+      return res.json({
+        success: true,
+        message: `完成槽位移植：${norm.map(m => `源第${m.from}栏 → 目标第${m.to}栏`).join('、')}`,
+        warnings: [
+          '如果启动游戏时弹出云同步冲突选择框，请务必选择「使用本地存档」。',
+          ...(mirrors.length > 0 ? [`已同步 ${mirrors.length} 个 Steam 云镜像，防止云同步回滚。`] : []),
+        ],
+        backup: backupInfo, verify, plan, notes,
+        result: { written: landed.filter(f => !f.backup).length, mirrors: mirrors.length },
+      });
+    }
+
+    // ---- Steam → Xbox：源 = user{from}.dat；目标 = save{to} 容器的现有 blob ----
+    const srcOfSteam = (slotNo) => steamSlots.find(s => s.kind === 'slot' && s.slotNo === slotNo) || null;
+    const dstOfXbox = (slotNo, kind) => xboxSlots.find(s => s.kind === kind && s.slotNo === slotNo) || null;
+    const plan = [];
+    const errors = [];
+    const notes = [];
+    for (const m of norm) {
+      const src = srcOfSteam(m.from);
+      if (!src) {
+        const available = steamSlots.filter(s => s.kind === 'slot' && s.slotNo).map(s => s.slotNo).join('、') || '无';
+        errors.push(`Steam 端不存在第 ${m.from} 栏（可用槽位：${available}）`);
+        continue;
+      }
+      const dst = dstOfXbox(m.to, 'slot');
+      if (!dst) {
+        errors.push(`Xbox 端不存在第 ${m.to} 栏容器（save${m.to}）。请先在 Xbox 端启动游戏创建该栏位。`);
+        continue;
+      }
+      plan.push({ from: m.from, to: m.to, source: src.abs, container: dst.container, logicalFileName: dst.logicalFileName, dest: dst.blobPath, sourceSize: src.size });
+      if (includeBackups) {
+        const bakSrc = steamSlots.find(s => s.kind === 'backup' && s.slotNo === m.from && /\.bak/i.test(s.name));
+        const dstBak = dstOfXbox(m.to, 'backup');
+        if (bakSrc && dstBak) {
+          plan.push({ from: m.from, to: m.to, source: bakSrc.abs, container: dstBak.container, logicalFileName: dstBak.logicalFileName, dest: dstBak.blobPath, sourceSize: bakSrc.size, backup: true });
+        } else {
+          notes.push(`第 ${m.from} 栏的备份在某一端缺失，已跳过备份同步`);
+        }
+      }
+    }
+    if (errors.length) return res.status(400).json({ success: false, code: 'SLOT_NOT_FOUND', error: errors.join('；') });
+    if (!steamPath || !fs.existsSync(steamPath)) return res.status(400).json({ success: false, error: `Steam 存档目录不存在：${steamPath}` });
+    if (!xboxPath || !hasExistingWgsStructure(xboxPath)) {
+      return res.status(400).json({ success: false, error: 'Xbox 端还没有该游戏生成的 WGS 结构，请先启动一次游戏。' });
+    }
+
+    if (dryRun) {
+      return res.json({ success: true, dryRun: true, direction, mappings: norm, plan, notes, warnings: [] });
+    }
+
+    let backupInfo = null;
+    if (fs.existsSync(xboxPath)) {
+      backupInfo = await backupAndPrune(xboxPath, gameId, 'xbox', { restoreTargetPath: xboxPath, direction: 'slot_migrate', gameName: game.name });
+    }
+    const inputFiles = plan.map(p => ({ fileName: path.basename(p.source), filePath: p.source }));
+    const explicitMappings = plan.map(p => ({ container: p.container, logicalFileName: p.logicalFileName, sourceFilePath: p.source }));
+    const r = updateWgsInPlace(inputFiles, xboxPath, { explicitMappings });
+    if (r.failedMappings && r.failedMappings.length > 0) {
+      return res.status(400).json({ success: false, code: 'SLOT_NOT_FOUND', error: '部分槽位映射在 Xbox 结构中找不到目标（结构可能在扫描后变化），已取消写入。' });
+    }
+    const blobs = r.updated.map(u => {
+      const exists = Boolean(u.blobPath && fs.existsSync(u.blobPath));
+      const sizeOk = exists && fs.statSync(u.blobPath).size === u.size;
+      let md5Match = 'unchecked';
+      if (exists && u.srcMd5) md5Match = fileMd5(u.blobPath) === u.srcMd5;
+      return { name: `${u.container} / ${u.logicalFileName}`, source: u.sourceFileName, exists, sizeOk, md5Match, blobPath: u.blobPath, size: u.size };
+    });
+    const verify = {
+      ok: blobs.length > 0 && blobs.every(b => b.exists && b.sizeOk && b.md5Match !== false) && fs.existsSync(path.join(xboxPath, 'containers.index')),
+      hashUnchecked: blobs.some(b => b.md5Match === 'unchecked'),
+      targetPath: xboxPath,
+      mode: 'in-place',
+      containers: r.containersCount,
+      indexExists: fs.existsSync(path.join(xboxPath, 'containers.index')),
+      blobs,
+      skippedContainers: r.skippedContainers,
+      unusedSteamFiles: r.unusedSteamFiles,
+      historyBackups: r.historyBackups,
+      note: '槽位移植完成：仅写入选定的容器栏位，其余容器（含 sharedData 全局容器）未动，容器名/GUID/清单未改。存档能否被游戏读取，需启动游戏读档确认一次。',
+    };
+    return res.json({
+      success: true,
+      message: `完成槽位移植：${norm.map(m => `源第${m.from}栏 → 目标第${m.to}栏`).join('、')}`,
+      warnings: ['若首次启动弹出云同步冲突选择框，请务必选择「使用本地存档」。'],
+      backup: backupInfo, verify, plan, notes,
+      result: r,
+    });
+  } catch (err) {
+    console.error('Slot migrate Error:', err);
     res.status(500).json({ success: false, error: friendlyError(err) });
   }
 });
