@@ -29,7 +29,7 @@ const TIPS = [
 
 export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onDismiss }) => {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(15,15,15,0.55)] p-4">
+    <div className="overlay-glass fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="glass-panel w-full max-w-lg relative">
         <button
           onClick={onDismiss}
