@@ -46,14 +46,14 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
  return (
  <div
- className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-[rgba(15,15,15,0.6)]"
+ className="overlay-glass fixed inset-0 z-[90] flex items-center justify-center p-4"
  onClick={onCancel}
  role="dialog"
  aria-modal="true"
  aria-label={title}
  >
  <div
- className="bg-ink-surface border border-ink-border w-full max-w-lg rounded-modal shadow-glass overflow-hidden"
+ className="glass-panel w-full max-w-lg overflow-hidden"
  onClick={e => e.stopPropagation()}
  style={{ animation: 'modal-fade-in 0.18s ease-out' }}
  >
