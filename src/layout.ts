@@ -158,3 +158,38 @@ export function resetLayout(): LayoutSettings {
 export function useLayout(): LayoutSettings {
   return React.useSyncExternalStore(subscribeLayout, getLayout, getLayout);
 }
+
+// ---------- 布局编辑模式（拖拽手柄默认隐藏） ----------
+
+const EDIT_KEY = 'sxsm-layout-editing';
+let editing = false;
+const editListeners = new Set<(next: boolean) => void>();
+
+function emitEditing() {
+  for (const fn of editListeners) fn(editing);
+}
+
+/** 读取「是否显示拖拽手柄」。默认 false：避免误拖与工程感。 */
+export function isLayoutEditing(): boolean {
+  return editing;
+}
+
+export function setLayoutEditing(value: boolean): void {
+  editing = Boolean(value);
+  try { localStorage.setItem(EDIT_KEY, value ? '1' : '0'); } catch {}
+  for (const fn of editListeners) fn(editing);
+}
+
+export function loadCachedLayoutEditing(): boolean {
+  try { editing = localStorage.getItem(EDIT_KEY) === '1'; } catch {}
+  return editing;
+}
+
+export function subscribeLayoutEditing(fn: (next: boolean) => void): () => void {
+  editListeners.add(fn);
+  return () => editListeners.delete(fn);
+}
+
+export function useLayoutEditing(): boolean {
+  return React.useSyncExternalStore(subscribeLayoutEditing, isLayoutEditing, isLayoutEditing);
+}

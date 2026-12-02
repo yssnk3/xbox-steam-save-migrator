@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, CheckCircle2, XCircle, Save, Monitor, Sun, Moon, RotateCcw } from 'lucide-react';
 import { ACCENT_OPTIONS, ThemeMode, AccentColor, applyTheme, cacheTheme } from '../theme';
 import { AppSettings } from '../types';
-import { fetchSettings, saveSettings, testAiConnectionApi } from '../services/api';
+import { fetchSettings, saveSettings, testAiConnectionApi, fetchPcgwStatus, syncPcgwBundleApi, clearPcgwApi, PcgwStatus } from '../services/api';
 import { resetLayout, toLayoutPatch, useLayout } from '../layout';
 import { useToast } from './Toast';
+import AppSwitch from './ui/AppSwitch';
+import AppCheckbox from './ui/AppCheckbox';
 
 interface SettingsPanelProps {
   onAddLog: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
@@ -38,6 +40,47 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onAddLog, themeMode, acce
   const [clearKey, setClearKey] = useState(false);
   const [keepCount, setKeepCount] = useState(50);
   const [autoAnalyze, setAutoAnalyze] = useState(false);
+  const [pcgw, setPcgw] = useState<PcgwStatus | null>(null);
+  const [pcgwSyncing, setPcgwSyncing] = useState(false);
+
+  const loadPcgw = useCallback(async () => {
+    try { setPcgw(await fetchPcgwStatus()); } catch { /* 可选功能，静默 */ }
+  }, []);
+
+  useEffect(() => { void loadPcgw(); }, [loadPcgw]);
+  useEffect(() => {
+    if (!pcgwSyncing) return;
+    const timer = setInterval(async () => {
+      try {
+        const s = await fetchPcgwStatus();
+        setPcgw(s);
+        if (!s.syncing) setPcgwSyncing(false);
+      } catch { setPcgwSyncing(false); }
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [pcgwSyncing]);
+
+  const handlePcgwSync = async () => {
+    setPcgwSyncing(true);
+    try {
+      await syncPcgwBundleApi();
+      onAddLog('PCGamingWiki 数据包：开始下载/更新（约 42MB）', 'info');
+    } catch (e: any) {
+      setPcgwSyncing(false);
+      toast(`PCGW 数据包同步失败：${e.message}`, 'error');
+    }
+  };
+
+  const handlePcgwClear = async () => {
+    try {
+      const s = await clearPcgwApi();
+      setPcgw(s);
+      toast('PCGamingWiki 数据包已清除', 'success');
+      onAddLog('PCGamingWiki 数据包缓存已清除', 'info');
+    } catch (e: any) {
+      toast(`清除失败：${e.message}`, 'error');
+    }
+  };
 
   const load = async () => {
     setLoading(true);
@@ -204,6 +247,40 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onAddLog, themeMode, acce
         </div>
       </section>
 
+      {/* PCGamingWiki 存档路径数据包（可选） */}
+      <section className="panel p-5">
+        <header className="flex items-center justify-between gap-3 pb-3 border-b border-ink-borderSoft">
+          <div>
+            <h2 className="t-title">PCGamingWiki 存档路径数据包</h2>
+            <p className="t-meta mt-0.5">可选；默认不联网。下载后离线补全「游戏 → 存档路径」候选</p>
+          </div>
+          {pcgw?.ready && (
+            <span className="badge bg-ink-success-soft text-ink-success shrink-0">已就绪 v{pcgw.version}</span>
+          )}
+        </header>
+        <div className="pt-4 space-y-3">
+          <div className="text-[12px] text-ink-muted">
+            {pcgw?.ready
+              ? `已缓存 ${pcgw.rows} 条路径 · 生成于 ${pcgw.generatedAt || '—'} · 更新于 ${pcgw.builtAt || '—'}`
+              : '尚未下载。数据包约 42MB（gzip），仅在本机缓存，不会随仓库分发。'}
+            {pcgw?.error && <div className="text-ink-danger mt-1">上次错误：{pcgw.error}</div>}
+          </div>
+          <div className="flex items-center gap-2">
+            <button onClick={handlePcgwSync} disabled={pcgwSyncing} className="btn-primary px-4 py-2 text-[13px] disabled:opacity-50 flex items-center gap-1.5">
+              {pcgwSyncing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {pcgwSyncing ? '下载/解析中…' : pcgw?.ready ? '检查更新' : '下载数据包（约 42MB）'}
+            </button>
+            {pcgw?.ready && (
+              <button onClick={handlePcgwClear} className="btn-ghost px-3 py-2 text-[13px]">清除缓存</button>
+            )}
+          </div>
+          <p className="text-[11px] text-ink-faint leading-relaxed">
+            数据来源：GSBS 每周发布的 PCGamingWiki 公开清单（PCGamingWiki 内容采用 CC BY-NC-SA，仅本机使用、不再分发）。
+            下载失败或被 Cloudflare 拦截时静默跳过，不影响任何现有功能。
+          </p>
+        </div>
+      </section>
+
       {/* AI 助手 */}
       <section className="panel p-5">
         <header className="flex items-center justify-between gap-3 pb-3 border-b border-ink-borderSoft">
@@ -211,15 +288,12 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onAddLog, themeMode, acce
             <h2 className="t-title">AI 失败诊断</h2>
             <p className="t-meta mt-0.5">OpenAI 兼容接口，密钥只保存在本机</p>
           </div>
-          <label className="flex items-center gap-2 shrink-0 cursor-pointer select-none">
-            <span className="text-[12px] text-ink-muted">{enabled ? '已启用' : '未启用'}</span>
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={e => setEnabled(e.target.checked)}
-              className="w-3.5 h-3.5 accent-ink-muted"
-            />
-          </label>
+          <AppSwitch
+            id="ai-enabled"
+            checked={enabled}
+            onChange={setEnabled}
+            label={enabled ? '已启用' : '未启用'}
+          />
         </header>
 
         <div className="pt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -270,30 +344,24 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onAddLog, themeMode, acce
               autoComplete="off"
             />
             <div className="flex items-center gap-3 mt-1.5">
-              <label className="flex items-center gap-1.5 text-[11px] text-ink-faint cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={clearKey}
-                  onChange={e => { setClearKey(e.target.checked); if (e.target.checked) setApiKey(''); }}
-                  className="w-3 h-3 accent-ink-muted"
-                />
-                清除已保存的密钥
-              </label>
+              <AppCheckbox
+                id="ai-clear-key"
+                checked={clearKey}
+                onChange={(v) => { setClearKey(v); if (v) setApiKey(''); }}
+                label="清除已保存的密钥"
+              />
               <span className="text-[11px] text-ink-faint">· 明文存放于本机 settings.json</span>
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-2 pt-4 mt-4 border-t border-ink-borderSoft">
-          <label className="flex items-center gap-2 text-[12px] text-ink-muted cursor-pointer select-none mr-3">
-            <input
-              type="checkbox"
-              checked={autoAnalyze}
-              onChange={e => setAutoAnalyze(e.target.checked)}
-              className="w-3.5 h-3.5"
-            />
-            失败后自动分析
-          </label>
+          <AppCheckbox
+            id="ai-auto-analyze"
+            checked={autoAnalyze}
+            onChange={setAutoAnalyze}
+            label="失败后自动分析"
+          />
           <button onClick={handleTest} disabled={testing} className="btn-ghost px-3 py-1.5 text-[12px] flex items-center gap-1.5">
             {testing ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
             测试连接

@@ -1,0 +1,17 @@
+VERIFICATION — rollback drill
+date=2026-11-30T12:52:10.792Z
+workspace=D:\Program Files\zcode data\.zcode\worktrees\ae06\xbox-steam
+
+BASELINE A/save1.dat md5=305b202704fab20652fb7f314e2b258c
+BASELINE A/save2.dat md5=9adcc7c01d218cf5c4f935eaf97f7d8d
+BACKUP backup_rollback-drill_steam_2026-11-30T12-52-09-515Z.zip size=276
+MODIFIED A/save1.dat md5=ba128a033bba2141f0489f8d253dd982 (expect != baseline)
+ROLLBACK restored=2 quarantined=1 quarantineDir=.restore-extras-2026-11-30T12-52-10-785Z
+ROLLBACK A/save1.dat md5=305b202704fab20652fb7f314e2b258c (expect == baseline)
+ROLLBACK A/save2.dat md5=9adcc7c01d218cf5c4f935eaf97f7d8d (expect == baseline)
+PASS save1 restored
+PASS save2 restored
+PASS extra file quarantined
+PASS control copy B untouched
+
+result=PASS

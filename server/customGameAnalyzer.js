@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { getSteamEnvironment } from './steamLocator.js';
 import { getXboxPackagesDir } from './gameDetector.js';
+import { lookupPcgw } from './pcgwBundle.js';
 
 /**
  * 从「游戏本体安装目录」自动定位存档 — 「添加自定义游戏」的核心。
@@ -342,7 +343,25 @@ export function analyzeInstallFolder(installPath) {
     }
   } catch {}
 
-  // 排序 + 按 abs 去重（4b/4c 的新候选一并纳入）
+  // ---- 5) PCGamingWiki 数据包候选（可选；仅当用户已下载紧凑缓存）----
+  // 只做离线查表，不联网；路径为归一化后的候选，最终是否可用仍由存在性/解析决定。
+  try {
+    const pcgwRows = result.steamAppId ? lookupPcgw(result.steamAppId) : lookupPcgw(result.name);
+    if (pcgwRows) {
+      for (const row of pcgwRows) {
+        if (result.steamCandidates.some((c) => c.rel === row.path || c.abs === row.path)) continue;
+        result.steamCandidates.push({
+          rel: row.path,
+          abs: row.path,
+          evidence: `PCGamingWiki 数据包（${row.config ? '配置' : '存档'}，槽 ${row.slot ?? '-'}）`,
+          score: row.config ? 800 : 940,
+          source: 'pcgw',
+        });
+      }
+    }
+  } catch {}
+
+  // 排序 + 按 abs 去重（4b/4c/5 的新候选一并纳入）
   const seen2 = new Set();
   result.steamCandidates = result.steamCandidates
     .sort((a, b) => b.score - a.score)

@@ -75,7 +75,7 @@ const walk = (dir) => {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) walk(p);
-    else if (/\.(stage|rollback)\.\d+$/.test(e.name)) leftovers.push(p);
+    else if (/\.(stage|rollback)\.[^/\\]+$/.test(e.name)) leftovers.push(p);
   }
 };
 walk(wgs);

@@ -3,6 +3,8 @@ import { identifySave, identifyAndMigrate, manualMigrateSave, pickFile, pickFold
 import { migrationOutcome, outcomeText } from '../utils/migrationOutcome';
 import { VerifyReport } from '../types';
 import { useToast } from './Toast';
+import { useConfirm } from './ui/AppConfirm';
+import AppSelect, { SelectOption } from './ui/AppSelect';
 import { Folder, FileText, ArrowLeft, ArrowRight, ArrowRightLeft, RefreshCw, Search, Sparkles, ChevronDown, ChevronUp, Wand2, Settings2, FlaskConical } from 'lucide-react';
 
 interface IdentifyMigratePanelProps {
@@ -149,6 +151,7 @@ function formatDate(dateStr?: string | null): string {
 
 export const IdentifyMigratePanel: React.FC<IdentifyMigratePanelProps> = ({ onAddLog, onMigrated, isMigrating, onConfirmMigrate, onMigratingChange, onPreviewGame, onFailure }) => {
  const toast = useToast();
+ const askConfirm = useConfirm();
 
  // === Primary flow: pick ONE save path → identify → one-click migrate ===
  const [sourcePath, setSourcePath] = useState('');
@@ -425,10 +428,12 @@ export const IdentifyMigratePanel: React.FC<IdentifyMigratePanelProps> = ({ onAd
  ? (/[\\/]systemappdata[\\/]wgs([\\/]|$)/i.test(dst) || /[\\/]packages[\\/][^\\/]+[\\/]/i.test(dst) || /containers\.index$/i.test(dst) ? 'xbox' : 'steam')
  : copyTargetSide);
  if (sourceSide === targetSide) {
- const ok = window.confirm(
- `即将进行${sourceSide === 'xbox' ? 'Xbox → Xbox' : 'Steam → Steam'} 同端复制。\n源：${src}\n目标：${dst}\n\n` +
- '工具会自动备份目标目录（若已存在）。同端复制常用于多账号切换、WGS 实例迁移、跨机恢复。是否继续？'
- );
+ const ok = await askConfirm({
+ title: `确认${sourceSide === 'xbox' ? 'Xbox → Xbox' : 'Steam → Steam'} 同端复制`,
+ message: `源：${src}\n目标：${dst}\n\n工具会自动备份目标目录（若已存在）。同端复制常用于多账号切换、WGS 实例迁移、跨机恢复。`,
+ confirmLabel: '继续',
+ variant: 'warning',
+ });
  if (!ok) return;
  }
  setCopyBusy(true);
@@ -856,16 +861,17 @@ export const IdentifyMigratePanel: React.FC<IdentifyMigratePanelProps> = ({ onAd
  <Folder className="w-3.5 h-3.5" />
  浏览
  </button>
- <select
+ <AppSelect
  value={copyTargetSide}
- onChange={e => setCopyTargetSide(e.target.value as any)}
- className="bg-ink-surface border border-ink-border text-ink-text text-[12px] rounded-btn px-2 py-2"
- title="目标类型：auto=按路径自动判断"
- >
- <option value="auto">自动判断</option>
- <option value="xbox">Xbox 端</option>
- <option value="steam">Steam 端</option>
- </select>
+ onChange={(v) => setCopyTargetSide(v as 'auto' | 'xbox' | 'steam')}
+ ariaLabel="目标端类型"
+ className="w-[120px]"
+ options={[
+ { value: 'auto', label: '自动判断' },
+ { value: 'xbox', label: 'Xbox 端' },
+ { value: 'steam', label: 'Steam 端' },
+ ]}
+/>
  </div>
  <div className="flex flex-col md:flex-row gap-2">
  <button
@@ -966,7 +972,7 @@ export const IdentifyMigratePanel: React.FC<IdentifyMigratePanelProps> = ({ onAd
  <button
  onClick={() => setDirection('xbox_to_steam')}
  data-active={direction === 'xbox_to_steam'}
- className="px-3 py-1.5 text-[13px] rounded-[4px] transition-colors flex items-center gap-1.5 flex-1 md:flex-none text-ink-muted hover:text-ink-text data-[active=true]:bg-ink-base data-[active=true]:text-ink-text data-[active=true]:font-medium data-[active=true]:shadow-[0_1px_2px_rgba(15,15,15,0.1)]"
+ className="px-3 py-1.5 text-[13px] rounded-[4px] transition-colors flex items-center gap-1.5 flex-1 md:flex-none text-ink-muted hover:text-ink-text data-[active=true]:bg-ink-base data-[active=true]:text-ink-text data-[active=true]:font-medium data-[active=true]:shadow-[var(--shadow-card)]"
  >
  <ArrowLeft className="w-3.5 h-3.5" />
  Xbox ➔ Steam
@@ -974,7 +980,7 @@ export const IdentifyMigratePanel: React.FC<IdentifyMigratePanelProps> = ({ onAd
  <button
  onClick={() => setDirection('steam_to_xbox')}
  data-active={direction === 'steam_to_xbox'}
- className="px-3 py-1.5 text-[13px] rounded-[4px] transition-colors flex items-center gap-1.5 flex-1 md:flex-none text-ink-muted hover:text-ink-text data-[active=true]:bg-ink-base data-[active=true]:text-ink-text data-[active=true]:font-medium data-[active=true]:shadow-[0_1px_2px_rgba(15,15,15,0.1)]"
+ className="px-3 py-1.5 text-[13px] rounded-[4px] transition-colors flex items-center gap-1.5 flex-1 md:flex-none text-ink-muted hover:text-ink-text data-[active=true]:bg-ink-base data-[active=true]:text-ink-text data-[active=true]:font-medium data-[active=true]:shadow-[var(--shadow-card)]"
  >
  Steam ➔ Xbox
  <ArrowRight className="w-3.5 h-3.5" />

@@ -100,7 +100,7 @@ export const GameGrid: React.FC<GameGridProps> = ({ games, onSelectGame, onQuick
       key={mode}
       onClick={() => setFilterMode(mode)}
       data-active={filterMode === mode}
-      className="px-2 py-1 text-[13px] rounded-[4px] transition-colors text-ink-muted hover:text-ink-text hover:bg-ink-hover data-[active=true]:bg-ink-base data-[active=true]:text-ink-text data-[active=true]:font-medium data-[active=true]:shadow-[0_1px_2px_rgba(15,15,15,0.1)]"
+      className="px-2 py-1 text-[13px] rounded-[4px] transition-colors text-ink-muted hover:text-ink-text hover:bg-ink-hover data-[active=true]:bg-ink-base data-[active=true]:text-ink-text data-[active=true]:font-medium data-[active=true]:shadow-[var(--shadow-card)]"
     >
       {label} <span className="text-ink-faint tabular-nums">{count}</span>
     </button>

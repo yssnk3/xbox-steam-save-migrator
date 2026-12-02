@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Sparkles, Loader2, AlertTriangle, RefreshCw, Settings as SettingsIcon, FileWarning, PanelRightOpen } from 'lucide-react';
+import { X, Sparkles, Loader2, AlertTriangle, RefreshCw, Settings as SettingsIcon, FileWarning, PanelRightOpen, FlaskConical } from 'lucide-react';
 import { FailureContext, AiExplanation, AiHistoryItem, AiTurn } from '../types';
 import { explainFailureApi, fetchSettings, fetchAiHistory, fetchAiHistoryEntry, deleteAiHistoryApi, restoreBackupAutoApi } from '../services/api';
 import { AiConversation } from './AiTurnView';
@@ -14,6 +14,8 @@ interface FailureAssistantModalProps {
   onClose: () => void;
   onGotoSettings: () => void;
   onGotoBackups: () => void;
+  /** 用本次失败的游戏打开移植预演（只读，不写盘） */
+  onPreview?: (gameId: string) => void;
   /** 把当前对话搬到 AI 诊断页继续（未接入时隐藏该按钮） */
   onContinueInPanel?: (payload: { context: FailureContext; turns: AiTurn[]; headline: string; sessionId?: string | null }) => void;
 }
@@ -25,6 +27,7 @@ const FailureAssistantModal: React.FC<FailureAssistantModalProps> = ({
   onClose,
   onGotoSettings,
   onGotoBackups,
+  onPreview,
   onContinueInPanel,
 }) => {
   const toast = useToast();
@@ -412,6 +415,16 @@ const FailureAssistantModal: React.FC<FailureAssistantModalProps> = ({
               >
                 <RefreshCw className={`w-3 h-3 ${restoring ? 'animate-spin' : ''}`} />
                 {restoring ? '还原中…' : restoreArmed ? '再次点击确认还原' : '一键还原本次备份'}
+              </button>
+            )}
+            {context.gameId && onPreview && (
+              <button
+                onClick={() => onPreview(context.gameId!)}
+                className="text-[12px] text-ink-muted hover:text-ink-text transition-colors flex items-center gap-1.5"
+                title="只读预演：不写任何文件，先看会写哪些槽位"
+              >
+                <FlaskConical className="w-3.5 h-3.5" />
+                运行预演
               </button>
             )}
             <button onClick={onGotoBackups} className="text-[12px] text-ink-muted hover:text-ink-text transition-colors flex items-center gap-1.5">

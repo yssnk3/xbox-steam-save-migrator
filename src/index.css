@@ -3,67 +3,56 @@
 @tailwind utilities;
 
 /* ============================================================
-   Liquid Glass 设计语言 token
+   Fluent 风格中性表面 token（去「AI 味」：无彩色环境光、无镜面高光）
    - 浅色为默认（:root），深色由 [data-theme="dark"] 覆盖
    - 强调色由 [data-accent="..."] 覆盖 --ink-accent
    - 所有组件类与 Tailwind ink-* 引用这些变量，切换主题无需改组件
 
-   与旧版（Notion 扁平）的关键差异：
-   1. 表面全部半透明 + backdrop-filter，玻璃材质靠环境光背景折射显形
-   2. 层级不再靠色差，而靠 tint 透明度 + 模糊强度 + 阴影高度（z-depth）
-   3. 每块玻璃顶部有 1px 镜面高光（specular），左上有斜向光斑
-   4. 圆角放大（控件 10px / 卡片 14px / 浮层 18px），动效带轻微弹性
-   5. 可读性护栏：面板 tint ≥0.55 不透明度，文字保持近实色；
-      不支持 backdrop-filter 的环境自动回退到实心表面
+   与上一版（液态玻璃）的关键差异：
+   1. 底色改为单一中性渐变，去掉彩色环境光斑——塑料感主因
+   2. 删除每块面板顶部镜面高光与斜向光斑（::before），删除按钮 sheen 扫光
+   3. 层级改为 Win11 两层式：base 页面底 / surface 内容层；阴影单层投影 + 1px 细线
+   4. 交互底色用低强度灰阶变化，不用「白色提亮」
+   5. 保留轻 backdrop-blur 做浮层与骨架层次，但 saturate 固定 100%，不放大彩色
    ============================================================ */
 :root {
-  /* ---- 环境光背景（玻璃的"折射源"）---- */
-  --ambient-bg:
-    radial-gradient(44rem 44rem at 10% -10%, rgba(96, 148, 255, 0.22), transparent 62%),
-    radial-gradient(40rem 40rem at 108% 8%, rgba(38, 196, 184, 0.16), transparent 60%),
-    radial-gradient(56rem 44rem at 46% 118%, rgba(148, 112, 255, 0.16), transparent 62%),
-    linear-gradient(180deg, #f6f7fb 0%, #edf0f7 100%);
-  --ambient-bg-base: #eef0f6;
+  /* ---- 底色：单一中性底色，不再用彩色环境光渐变（塑料感主因）---- */
+  --ambient-bg: linear-gradient(180deg, #f7f7f8 0%, #f4f4f5 100%);
+  --ambient-bg-base: #f4f4f5;
 
-  /* ---- 玻璃材质参数 ---- */
-  --glass-blur: 22px;
-  --glass-saturate: 165%;
-  --glass-border: rgba(255, 255, 255, 0.68);
-  --glass-hairline: rgba(22, 28, 44, 0.1);
-  --glass-highlight: rgba(255, 255, 255, 0.9);
-  --glass-sheen: rgba(255, 255, 255, 0.5);
-  --glass-panel-gradient: linear-gradient(
-    155deg,
-    rgba(255, 255, 255, 0.82) 0%,
-    rgba(255, 255, 255, 0.58) 42%,
-    rgba(255, 255, 255, 0.44) 100%
-  );
-  --glass-chrome-tint: rgba(255, 255, 255, 0.6);
-  --glass-strong-tint: rgba(255, 255, 255, 0.82);
-  --glass-fallback: #f7f8fb;
+  /* ---- 材质参数：保留极轻模糊做层次，但不做光泽 ---- */
+  --glass-blur: 16px;
+  --glass-saturate: 100%;
+  --glass-border: rgba(255, 255, 255, 0.9);
+  --glass-hairline: rgba(24, 30, 48, 0.09);
+  --glass-highlight: transparent;
+  --glass-sheen: transparent;
+  --glass-panel-gradient: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.82) 100%);
+  --glass-chrome-tint: rgba(250, 250, 250, 0.9);
+  --glass-strong-tint: rgba(255, 255, 255, 0.96);
+  --glass-fallback: #fafafa;
 
-  /* ---- 表面层级：透明度即深度（sidebar < surface < raised）---- */
-  --ink-sidebar: rgba(255, 255, 255, 0.62);
-  --ink-base: rgba(255, 255, 255, 0.46);
-  --ink-surface: rgba(255, 255, 255, 0.58);
-  --ink-elevated: rgba(255, 255, 255, 0.4);
-  --ink-raised: rgba(255, 255, 255, 0.78);
+  /* ---- 表面层级：Win11 两层式。base=页面底，surface=内容层（卡片细分隔）---- */
+  --ink-sidebar: rgba(250, 250, 250, 0.9);
+  --ink-base: rgba(255, 255, 255, 0.88);
+  --ink-surface: rgba(255, 255, 255, 0.92);
+  --ink-elevated: rgba(244, 244, 245, 0.85);
+  --ink-raised: rgba(255, 255, 255, 0.98);
 
-  /* ---- 文字：近实色，保证在玻璃上 ≥4.5:1 ---- */
-  --ink-text: #1f2128;
-  --ink-muted: #575b66;
-  --ink-faint: #878b96;
+  /* ---- 文字：近实色 ---- */
+  --ink-text: #1f2024;
+  --ink-muted: #565a64;
+  --ink-faint: #83878f;
 
-  /* ---- 边框 ---- */
-  --ink-border: rgba(24, 30, 48, 0.1);
-  --ink-border-soft: rgba(24, 30, 48, 0.07);
+  /* ---- 边框：1px 细线，不再双层 ---- */
+  --ink-border: rgba(24, 30, 48, 0.09);
+  --ink-border-soft: rgba(24, 30, 48, 0.06);
 
-  /* ---- 实心按钮（保持高对比：深色钮 + 浅色字）----
-     bg-ink-solid 走实色；.btn-primary 额外叠加渐变与高光 */
-  --ink-solid: #2c2f3a;
-  --ink-solid-hover: #3a3d4a;
-  --ink-solid-gradient: linear-gradient(160deg, #2c2f3a 0%, #1c1e26 100%);
-  --ink-solid-hover-gradient: linear-gradient(160deg, #3a3d4a 0%, #24262f 100%);
+  /* ---- 实心按钮：单一实色，无渐变 ---- */
+  --ink-solid: #27282d;
+  --ink-solid-hover: #35363d;
+  --ink-solid-gradient: linear-gradient(180deg, #27282d 0%, #27282d 100%);
+  --ink-solid-hover-gradient: linear-gradient(180deg, #35363d 0%, #35363d 100%);
 
   /* ---- 业务语义色 ---- */
   --ink-success: #0d7263;
@@ -75,84 +64,75 @@
   --ink-success-soft: rgba(13, 114, 99, 0.1);
   --ink-success-border: rgba(13, 114, 99, 0.3);
   --ink-danger-soft: rgba(217, 58, 58, 0.1);
-  --ink-danger-border: rgba(217, 58, 58, 0.32);
+  --ink-danger-border: rgba(217, 58, 58, 0.3);
   --ink-warning-soft: rgba(163, 105, 15, 0.12);
-  --ink-warning-border: rgba(163, 105, 15, 0.32);
-  --ink-accent-border: rgba(35, 131, 226, 0.38);
+  --ink-warning-border: rgba(163, 105, 15, 0.3);
+  --ink-accent-border: rgba(35, 131, 226, 0.35);
 
   --ink-accent: #1f6fe0;
-  --ink-accent-soft: rgba(31, 111, 224, 0.12);
+  --ink-accent-soft: rgba(31, 111, 224, 0.1);
 
-  /* ---- 交互底色：玻璃上用"白色光"提亮 ---- */
-  --hover-bg: rgba(255, 255, 255, 0.55);
-  --active-bg: rgba(255, 255, 255, 0.7);
-  --selected-bg: rgba(255, 255, 255, 0.66);
+  /* ---- 交互底色：低强度灰阶变化，不再用白色提亮 ---- */
+  --hover-bg: rgba(24, 30, 48, 0.05);
+  --active-bg: rgba(24, 30, 48, 0.09);
+  --selected-bg: rgba(24, 30, 48, 0.07);
 
-  /* ---- 阴影：外层投影 + 顶部内嵌高光，构成 z-depth ---- */
+  /* ---- 阴影：Win11 单层投影 + 1px 描边，无内嵌高光 ---- */
   --shadow-raise: none;
-  --shadow-inset: inset 0 1px 0 var(--glass-highlight);
+  --shadow-inset: none;
   --shadow-card:
     0 0 0 1px var(--glass-hairline),
-    inset 0 1px 0 var(--glass-highlight),
-    0 1px 2px rgba(16, 24, 40, 0.04),
-    0 6px 18px rgba(16, 24, 40, 0.07);
+    0 1px 2px rgba(16, 24, 40, 0.05),
+    0 4px 12px rgba(16, 24, 40, 0.06);
   --shadow-float:
-    0 0 0 1px var(--glass-hairline),
-    inset 0 1px 0 var(--glass-highlight),
-    0 2px 6px rgba(16, 24, 40, 0.06),
-    0 12px 32px rgba(16, 24, 40, 0.14),
-    0 32px 72px rgba(16, 24, 40, 0.16);
+    0 0 0 1px rgba(24, 30, 48, 0.1),
+    0 8px 16px rgba(16, 24, 40, 0.14);
   --shadow-menu: var(--shadow-float);
 
-  /* ---- 动效曲线：玻璃的"流体感" ---- */
+  /* ---- 动效 ---- */
   --ease-glass: cubic-bezier(0.32, 0.72, 0.28, 1);
-  --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
+  --motion-fast: 120ms;  /* 微反馈：hover/选中 */
+  --motion-base: 200ms;  /* 常规：面板/开关/进度 */
+  --motion-slow: 280ms;  /* 浮层进出 */
 
   --focus-ring: #1f6fe0;
   color-scheme: light;
 }
 
 [data-theme='dark'] {
-  --ambient-bg:
-    radial-gradient(46rem 46rem at 8% -12%, rgba(88, 118, 255, 0.2), transparent 62%),
-    radial-gradient(42rem 42rem at 106% 6%, rgba(24, 190, 190, 0.12), transparent 60%),
-    radial-gradient(58rem 46rem at 50% 120%, rgba(138, 92, 255, 0.14), transparent 62%),
-    linear-gradient(180deg, #0b0d15 0%, #090b11 100%);
-  --ambient-bg-base: #0a0c12;
+  --ambient-bg: linear-gradient(180deg, #1c1d21 0%, #191a1e 100%);
+  --ambient-bg-base: #191a1e;
 
-  --glass-blur: 24px;
-  --glass-saturate: 150%;
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --glass-hairline: rgba(255, 255, 255, 0.08);
-  --glass-highlight: rgba(255, 255, 255, 0.22);
-  --glass-sheen: rgba(255, 255, 255, 0.16);
-  --glass-panel-gradient: linear-gradient(
-    155deg,
-    rgba(38, 41, 54, 0.78) 0%,
-    rgba(28, 30, 40, 0.62) 42%,
-    rgba(24, 26, 34, 0.55) 100%
-  );
-  --glass-chrome-tint: rgba(20, 22, 30, 0.58);
-  --glass-strong-tint: rgba(30, 33, 44, 0.85);
+  --glass-blur: 16px;
+  --glass-saturate: 100%;
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-hairline: rgba(255, 255, 255, 0.09);
+  --glass-highlight: transparent;
+  --glass-sheen: transparent;
+  --glass-panel-gradient: linear-gradient(180deg, rgba(45, 47, 54, 0.88) 0%, rgba(39, 41, 47, 0.84) 100%);
+  --glass-chrome-tint: rgba(37, 38, 43, 0.9);
+  --glass-strong-tint: rgba(48, 50, 57, 0.96);
+  --glass-fallback: #212226;
   --glass-fallback: #14161e;
 
-  --ink-sidebar: rgba(20, 22, 30, 0.6);
-  --ink-base: rgba(16, 18, 26, 0.46);
-  --ink-surface: rgba(26, 28, 38, 0.58);
-  --ink-elevated: rgba(255, 255, 255, 0.06);
-  --ink-raised: rgba(42, 45, 58, 0.75);
+  --ink-sidebar: rgba(37, 38, 43, 0.9);
+  --ink-base: rgba(45, 47, 54, 0.88);
+  --ink-surface: rgba(48, 50, 57, 0.9);
+  --ink-elevated: rgba(255, 255, 255, 0.05);
+  --ink-raised: rgba(58, 60, 68, 0.95);
 
   --ink-text: #e7e8ee;
   --ink-muted: #a7abb6;
-  --ink-faint: #7d8290;
+  --ink-faint: #9096a3;
 
   --ink-border: rgba(255, 255, 255, 0.12);
   --ink-border-soft: rgba(255, 255, 255, 0.08);
 
-  --ink-solid: #eceef4;
-  --ink-solid-hover: #ffffff;
-  --ink-solid-gradient: linear-gradient(160deg, #eceef4 0%, #d5d8e2 100%);
-  --ink-solid-hover-gradient: linear-gradient(160deg, #ffffff 0%, #e2e5ee 100%);
+  --ink-solid: #e8e9ee;
+  --ink-solid-hover: #f6f7fa;
+  --ink-solid-gradient: linear-gradient(180deg, #e8e9ee 0%, #e8e9ee 100%);
+  --ink-solid-hover-gradient: linear-gradient(180deg, #f6f7fa 0%, #f6f7fa 100%);
 
   --ink-success: #55c1ac;
   --ink-warning: #e0b055;
@@ -171,21 +151,17 @@
   --ink-accent: #6fb2e8;
   --ink-accent-soft: rgba(111, 178, 232, 0.16);
 
-  --hover-bg: rgba(255, 255, 255, 0.07);
-  --active-bg: rgba(255, 255, 255, 0.1);
-  --selected-bg: rgba(255, 255, 255, 0.1);
+  --hover-bg: rgba(255, 255, 255, 0.05);
+  --active-bg: rgba(255, 255, 255, 0.09);
+  --selected-bg: rgba(255, 255, 255, 0.08);
 
   --shadow-card:
     0 0 0 1px var(--glass-hairline),
-    inset 0 1px 0 var(--glass-highlight),
-    0 1px 2px rgba(0, 0, 0, 0.2),
-    0 6px 18px rgba(0, 0, 0, 0.28);
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 4px 12px rgba(0, 0, 0, 0.25);
   --shadow-float:
-    0 0 0 1px var(--glass-hairline),
-    inset 0 1px 0 var(--glass-highlight),
-    0 2px 6px rgba(0, 0, 0, 0.24),
-    0 12px 32px rgba(0, 0, 0, 0.4),
-    0 32px 72px rgba(0, 0, 0, 0.42);
+    0 0 0 1px rgba(0, 0, 0, 0.4),
+    0 8px 16px rgba(0, 0, 0, 0.45);
   --shadow-menu: var(--shadow-float);
 
   --focus-ring: #6fb2e8;
@@ -235,103 +211,79 @@
 }
 
 @layer components {
-  /* ---------- 表面：半透明即深度，不再靠不透明色差 ---------- */
+  /* ---------- 表面：Win11 两层式。base=页面底，surface=内容层（细分隔）---------- */
   .panel {
-    background: var(--glass-panel-gradient);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    background-color: var(--ink-surface);
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    backdrop-filter: blur(var(--glass-blur));
     border: 1px solid var(--glass-hairline);
     border-radius: 14px;
     box-shadow: var(--shadow-card);
     position: relative;
   }
 
-  /* 顶部镜面高光：玻璃的"受光边"。
-     backdrop-filter 已让宿主成为 stacking context，
-     z-index:-1 把高光压在背景之上、文字之下，避免冲淡正文对比度 */
-  .panel::before,
-  .glass-panel::before,
-  .surface-glass::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    pointer-events: none;
-    background:
-      linear-gradient(180deg, var(--glass-highlight), transparent 14%),
-      linear-gradient(115deg, var(--glass-sheen) 0%, transparent 30%);
-  }
-
   .panel-inset {
     background-color: var(--ink-elevated);
-    -webkit-backdrop-filter: blur(12px) saturate(var(--glass-saturate));
-    backdrop-filter: blur(12px) saturate(var(--glass-saturate));
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
     border: 1px solid var(--ink-border-soft);
     border-radius: 10px;
   }
 
-  /* ---------- 侧边栏 / 顶栏骨架：玻璃薄板 ---------- */
+  /* ---------- 侧边栏 / 顶栏骨架：底面，不加深表面 ---------- */
   .surface-glass {
     background-color: var(--glass-chrome-tint);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    backdrop-filter: blur(var(--glass-blur));
   }
 
   .surface-glass-topbar {
     background-color: var(--glass-strong-tint);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    backdrop-filter: blur(var(--glass-blur));
   }
 
   .surface-glass-strong {
     background-color: var(--glass-strong-tint);
-    -webkit-backdrop-filter: blur(18px) saturate(var(--glass-saturate));
-    backdrop-filter: blur(18px) saturate(var(--glass-saturate));
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
     border: 1px solid var(--glass-hairline);
     box-shadow: var(--shadow-card);
   }
 
-  /* ---------- 浮层容器：最厚的一块玻璃 ---------- */
+  /* ---------- 浮层容器：深表面 + 阴影，不做光泽 ---------- */
   .glass-panel {
     position: relative;
-    background: var(--glass-panel-gradient);
-    -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 6px)) saturate(var(--glass-saturate));
-    backdrop-filter: blur(calc(var(--glass-blur) + 6px)) saturate(var(--glass-saturate));
+    background-color: var(--glass-strong-tint);
+    -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 6px));
+    backdrop-filter: blur(calc(var(--glass-blur) + 6px));
     border: 1px solid var(--glass-border);
     border-radius: 18px;
     box-shadow: var(--shadow-float);
   }
 
-  /* ---------- 模态遮罩：暗色玻璃，聚焦内容 ---------- */
+  /* ---------- 模态遮罩：暗化后聚焦内容，不折射 ---------- */
   .overlay-glass {
-    background: rgba(12, 14, 20, 0.42);
-    -webkit-backdrop-filter: blur(10px) saturate(120%);
-    backdrop-filter: blur(10px) saturate(120%);
+    background: rgba(12, 14, 20, 0.32);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
   }
   [data-theme='dark'] .overlay-glass {
-    background: rgba(4, 5, 9, 0.55);
+    background: rgba(4, 5, 9, 0.45);
   }
 
   /* ---------- 按钮 ---------- */
   .btn-primary {
     position: relative;
-    overflow: hidden;
-    background-image: var(--ink-solid-gradient);    color: var(--ink-base);
+    background-color: var(--ink-solid);
+    color: var(--ink-base);
     border-radius: 10px;
     font-weight: 500;
     font-size: 14px;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.18),
-      0 1px 2px rgba(16, 24, 40, 0.18);
-    transition: background-image 0.18s var(--ease-glass), transform 0.18s var(--ease-spring), box-shadow 0.18s var(--ease-glass);
+    transition: background-color var(--motion-fast) var(--ease-glass), transform var(--motion-fast) var(--ease-spring);
   }
   .btn-primary:hover:not(:disabled) {
-    background-image: var(--ink-solid-hover-gradient);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.22),
-      0 2px 6px rgba(16, 24, 40, 0.22),
-      0 8px 20px rgba(16, 24, 40, 0.14);
+    background-color: var(--ink-solid-hover);
   }
   .btn-primary:active:not(:disabled) {
     transform: translateY(1px) scale(0.99);
@@ -340,36 +292,18 @@
     opacity: 0.4;
     pointer-events: none;
   }
-  /* 高光扫过：一次 hover 一次 sheen，价格便宜但有"液态"感 */
-  .btn-primary::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: -60%;
-    width: 45%;
-    height: 100%;
-    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
-    transform: skewX(-18deg);
-    transition: left 0.55s var(--ease-glass);
-    pointer-events: none;
-  }
-  .btn-primary:hover:not(:disabled)::after {
-    left: 130%;
-  }
 
   .btn-ghost {
     position: relative;
-    overflow: hidden;
     background-color: var(--ink-elevated);
-    -webkit-backdrop-filter: blur(10px) saturate(var(--glass-saturate));
-    backdrop-filter: blur(10px) saturate(var(--glass-saturate));
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
     color: var(--ink-text);
     border: 1px solid var(--ink-border);
     border-radius: 10px;
     font-weight: 500;
     font-size: 14px;
-    box-shadow: inset 0 1px 0 var(--glass-highlight);
-    transition: background-color 0.16s var(--ease-glass), border-color 0.16s var(--ease-glass), transform 0.16s var(--ease-spring);
+    transition: background-color var(--motion-fast) var(--ease-glass), border-color var(--motion-fast) var(--ease-glass), transform var(--motion-fast) var(--ease-spring);
   }
   .btn-ghost:hover:not(:disabled) {
     background-color: var(--hover-bg);
@@ -388,21 +322,20 @@
     background-color: transparent;
     color: var(--ink-muted);
     border-radius: 10px;
-    transition: background-color 0.16s var(--ease-glass), color 0.16s var(--ease-glass);
+    transition: background-color var(--motion-fast) var(--ease-glass), color var(--motion-fast) var(--ease-glass);
   }
   .btn-text:hover:not(:disabled) {
     background-color: var(--hover-bg);
     color: var(--ink-text);
   }
 
-  /* ---------- 输入：下凹玻璃 ---------- */
+  /* ---------- 输入：浅面 + 1px 边框 ---------- */
   .input-inset {
     background-color: var(--ink-base);
     color: var(--ink-text);
     border: 1px solid var(--ink-border);
     border-radius: 10px;
-    box-shadow: inset 0 1px 2px rgba(16, 24, 40, 0.06), inset 0 1px 0 var(--glass-highlight);
-    transition: border-color 0.16s var(--ease-glass), box-shadow 0.16s var(--ease-glass), background-color 0.16s var(--ease-glass);
+    transition: border-color var(--motion-fast) var(--ease-glass), box-shadow var(--motion-fast) var(--ease-glass), background-color var(--motion-fast) var(--ease-glass);
   }
   .input-inset:hover {
     border-color: var(--ink-faint);
@@ -439,9 +372,6 @@
     background-color: var(--selected-bg);
     color: var(--ink-text);
     font-weight: 500;
-    box-shadow:
-      inset 0 1px 0 var(--glass-highlight),
-      0 1px 3px rgba(16, 24, 40, 0.08);
   }
   .nav-item:disabled {
     opacity: 0.45;
@@ -528,7 +458,6 @@
     font-weight: 500;
     line-height: 20px;
     white-space: nowrap;
-    box-shadow: inset 0 1px 0 var(--glass-highlight);
   }
 
   /* ---------- 语义提示块 ---------- */
@@ -569,8 +498,9 @@
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+/* 模态进出统一用令牌；退场刻意更快（不用额外类） */
 .modal-animate {
-  animation: modal-pop-in 0.22s var(--ease-spring);
+  animation: modal-pop-in 220ms var(--ease-spring);
 }
 
 /* 焦点环：2px 实线 + 柔光，玻璃上依然清晰 */
@@ -629,11 +559,6 @@
     background: var(--glass-fallback) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
-  }
-  .panel::before,
-  .glass-panel::before,
-  .surface-glass::before {
-    display: none;
   }
 }
 
@@ -711,8 +636,5 @@ body.dragging * {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
-  }
-  .btn-primary::after {
-    display: none;
   }
 }

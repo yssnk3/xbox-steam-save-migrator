@@ -121,7 +121,25 @@ try {
   fail('gate request threw', e.message);
 }
 
-// 4) The server must not be reachable from a non-loopback interface.
+// 4) 实验性从零构建：默认拒绝，显式 allowRebuild 才写。
+const packSrc = path.join(tmp, 'pack-src');
+const emptyWgs = path.join(tmp, 'empty-wgs');
+fs.mkdirSync(packSrc, { recursive: true });
+fs.mkdirSync(emptyWgs, { recursive: true });
+fs.writeFileSync(path.join(packSrc, 'slot1.sav'), Buffer.from('DATA'));
+const packBody = { inputFolderPath: packSrc, targetWgsFolderPath: emptyWgs };
+const refuse = await fetch(`http://127.0.0.1:${PORT}/api/manual/pack`, {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(packBody),
+});
+refuse.status === 400 ? ok('无结构时默认拒绝打包') : fail('默认未拒绝', String(refuse.status));
+const rebuild = await (await fetch(`http://127.0.0.1:${PORT}/api/manual/pack`, {
+  method: 'POST', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ ...packBody, allowRebuild: true, packageName: 'Test.Rebuild_abc' }),
+})).json();
+rebuild.success && rebuild.verify?.mode === 'rebuild'
+  ? ok('allowRebuild 显式开启后从零构建成功') : fail('allowRebuild 失败', JSON.stringify(rebuild).slice(0, 160));
+
+// 5) The server must not be reachable from a non-loopback interface.
 const nets = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal);
 if (nets.length === 0) {
   skip('no LAN bind', 'no non-loopback IPv4 interface');

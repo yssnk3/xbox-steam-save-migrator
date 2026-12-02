@@ -14,7 +14,9 @@ export const ManualConverter: React.FC<ManualConverterProps> = ({ onAddLog }) =>
  const [extractOutputPath, setExtractOutputPath] = useState('');
  const [packInputPath, setPackInputPath] = useState('');
  const [packTargetWgsPath, setPackTargetWgsPath] = useState('');
- const [packageName, setPackageName] = useState('GamePassSave');
+  const [packageName, setPackageName] = useState('GamePassSave');
+  const [allowRebuild, setAllowRebuild] = useState(false);
+  const [rebuildAck, setRebuildAck] = useState(false);
 
  const [isExtracting, setIsExtracting] = useState(false);
  const [isPacking, setIsPacking] = useState(false);
@@ -55,9 +57,10 @@ export const ManualConverter: React.FC<ManualConverterProps> = ({ onAddLog }) =>
 
  setIsPacking(true);
  try {
- const res = await manualPackWgs(packInputPath, packTargetWgsPath, packageName);
- onAddLog(`手动 WGS 打包成功！已重新打包容器并写入 containers.index。目标目录: ${packTargetWgsPath}`, 'success');
- toast('打包成功！已在目标目录重构 containers.index 与 Blob 容器文件。', 'success');
+ const res = await manualPackWgs(packInputPath, packTargetWgsPath, packageName, allowRebuild);
+ const rebuilt = (res as any).warnings?.length > 0;
+ onAddLog(`手动 WGS 打包成功！${rebuilt ? '（实验性从零构建）' : ''}目标目录: ${packTargetWgsPath}`, rebuilt ? 'warning' : 'success');
+ toast(rebuilt ? '打包完成（实验性从零构建）：容器名按文件名推断，游戏可能读不到，请进游戏读档确认。' : '打包成功！已在目标目录重构 containers.index 与 Blob 容器文件。', rebuilt ? 'warning' : 'success');
  } catch (err: any) {
  onAddLog(`手动 WGS 打包失败: ${err.message}`, 'error');
  toast(`打包失败: ${err.message}`, 'error');
@@ -188,11 +191,27 @@ export const ManualConverter: React.FC<ManualConverterProps> = ({ onAddLog }) =>
  />
  <p className="text-[11px] text-ink-faint mt-1">填入 Xbox 包名，可在 Packages 目录下查看，如 DeveloperName.GameName</p>
  </div>
+
+ <div className="rounded-btn border border-ink-borderSoft bg-ink-elevated px-3 py-2 space-y-1.5">
+ <label className="flex items-center gap-2 text-[12px] text-ink-muted select-none cursor-pointer">
+ <input type="checkbox" checked={allowRebuild} onChange={e => { setAllowRebuild(e.target.checked); setRebuildAck(false); }} className="w-3.5 h-3.5 accent-ink-muted" />
+ <span>实验性：目标没有 WGS 结构时从零构建（默认关闭）</span>
+ </label>
+ <p className="text-[11px] text-ink-warning leading-relaxed">
+ 风险：容器名按文件名推断，游戏可能读不到、或与云端冲突。仅在确认目标确实没有结构、且愿意承担风险时使用；更稳妥的做法是先在 Xbox 端启动一次游戏生成结构。
+ </p>
+ {allowRebuild && (
+ <label className="flex items-center gap-2 text-[12px] text-ink-danger select-none cursor-pointer font-medium">
+ <input type="checkbox" checked={rebuildAck} onChange={e => setRebuildAck(e.target.checked)} className="w-3.5 h-3.5 accent-[color:var(--ink-danger)]" />
+ <span>我已知晓风险，仍要从零构建</span>
+ </label>
+ )}
+ </div>
  </div>
 
  <button
  onClick={handlePack}
- disabled={isPacking}
+ disabled={isPacking || (allowRebuild && !rebuildAck)}
  className="w-full py-2 text-[13px] btn-primary disabled:opacity-50 flex items-center justify-center gap-2"
  >
  {isPacking && <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>}

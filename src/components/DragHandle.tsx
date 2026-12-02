@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { clampLayout, getLayout, LayoutKey, persistLayout, setLayoutLive } from '../layout';
+import { clampLayout, getLayout, LayoutKey, persistLayout, setLayoutLive, useLayoutEditing } from '../layout';
 
 /**
  * 共用的拖拽手柄——直接拖元素的边缘/角落即可调节，不需要先点选或进设置。
@@ -55,6 +55,7 @@ export const DragHandle: React.FC<DragHandleProps> = ({
   label,
   className = '',
 }) => {
+  const editing = useLayoutEditing();
   const [dragging, setDragging] = useState(false);
   const [tip, setTip] = useState<{ x: number; y: number; text: string } | null>(null);
   const start = useRef<{ x: number; y: number; base: number; baseY: number; moved: boolean } | null>(null);
@@ -135,7 +136,7 @@ export const DragHandle: React.FC<DragHandleProps> = ({
     return () => document.body.classList.remove('dragging');
   }, [dragging]);
 
-  return (
+  return editing ? (
     <>
       <div
         role="separator"
@@ -158,7 +159,7 @@ export const DragHandle: React.FC<DragHandleProps> = ({
         </div>
       )}
     </>
-  );
+  ) : null;
 };
 
 export default DragHandle;

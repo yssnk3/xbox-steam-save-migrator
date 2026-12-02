@@ -33,7 +33,7 @@ function createUtf16LeBuffer(str) {
 // Utility: Atomically copy a file via temp-file + rename so a crash mid-copy
 // never leaves a half-written file at the final destination.
 function atomicCopyFileSync(src, dest) {
-  const tmp = dest + '.tmp.' + process.pid;
+  const tmp = `${dest}.tmp.${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   fs.copyFileSync(src, tmp);
   fs.renameSync(tmp, dest);
 }
@@ -550,6 +550,10 @@ export function updateWgsInPlace(inputFiles, targetWgsFolderPath, options = {}) 
   const now = new Date();
   const filetime = BigInt(now.getTime()) * 10000n + 116444736000000000n;
   const patched = Buffer.from(parsed.buffer); // copy; patch only known offsets
+  // Unique per invocation: two concurrent migrations in one process must not
+  // share .stage/.rollback temp names or clobber each other's rollback copies.
+  const transactionId = `${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const targetRoot = path.resolve(targetWgsFolderPath) + path.sep;
 
   const usedSources = new Set();
   const updated = [];
@@ -614,8 +618,15 @@ export function updateWgsInPlace(inputFiles, targetWgsFolderPath, options = {}) 
       if (dryRun) {
         writtenSize = fs.statSync(src.filePath).size;
       } else {
-        const tmp = `${m.blobPath}.stage.${process.pid}`;
-        const bak = `${m.blobPath}.rollback.${process.pid}`;
+        // Containment: a manifest must never be able to redirect a write
+        // outside the user's own wgs container (path traversal / bad fixture).
+        const resolvedTarget = path.resolve(m.blobPath);
+        if (!resolvedTarget.startsWith(targetRoot)) {
+          rollbackStaged(staged);
+          throw new Error(`目标 blob 超出用户容器目录，已拒绝写入：${m.blobPath}`);
+        }
+        const tmp = `${m.blobPath}.stage.${transactionId}`;
+        const bak = `${m.blobPath}.rollback.${transactionId}`;
         try {
           if (fs.existsSync(m.blobPath)) fs.copyFileSync(m.blobPath, bak);
           fs.copyFileSync(src.filePath, tmp);
@@ -672,7 +683,7 @@ export function updateWgsInPlace(inputFiles, targetWgsFolderPath, options = {}) 
         } catch {}
         try { fs.utimesSync(dir, now, now); } catch {}
       }
-      const tmpIndex = indexPath + '.tmp.' + process.pid;
+      const tmpIndex = indexPath + `.tmp.${transactionId}`;
       fs.writeFileSync(tmpIndex, patched);
       fs.renameSync(tmpIndex, indexPath);
       try { fs.utimesSync(indexPath, now, now); } catch {}
@@ -824,7 +835,7 @@ export function packFolderToWgs(inputFiles, targetWgsFolderPath, packageName = '
 
     // blobGUID written as raw bytes so uuidBytesToHex reproduces the blob file name.
     const containerManifestBuf = Buffer.concat([headerBuf, nameField, blobGuidBytes, blobGuidBytes]);
-    const manifestTmp = containerManifestPath + '.tmp.' + process.pid;
+    const manifestTmp = `${containerManifestPath}.tmp.${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     fs.writeFileSync(manifestTmp, containerManifestBuf);
     fs.renameSync(manifestTmp, containerManifestPath);
 

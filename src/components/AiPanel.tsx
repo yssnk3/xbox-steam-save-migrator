@@ -22,6 +22,7 @@ import {
   clearAiHistoryApi,
   exportAiSession,
   explainFailureApi,
+  explainFailureStreamApi,
 } from '../services/api';
 import { AiConversation } from './AiTurnView';
 import { useToast } from './Toast';
@@ -95,6 +96,7 @@ export const AiPanel: React.FC<AiPanelProps> = ({ pendingSession, onPendingConsu
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [streamingText, setStreamingText] = useState('');
   const [followUp, setFollowUp] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
@@ -189,9 +191,11 @@ export const AiPanel: React.FC<AiPanelProps> = ({ pendingSession, onPendingConsu
       messages.push({ role: 'user', content: q });
       // 通用问答会话没有失败现场 → 首轮问题得单独传，否则模型收不到问题
       const firstQuestion = session.turns.find(t => t.question)?.question || null;
+      setStreamingText('');
       const r = hasFailureContext(session.context)
-        ? await explainFailureApi(session.context, { messages, sessionId: session.id, signal })
-        : await explainFailureApi({}, { question: firstQuestion || q, messages, sessionId: session.id, signal });
+        ? await explainFailureStreamApi(session.context, { messages, sessionId: session.id, signal }, (d) => setStreamingText((prev) => prev + d))
+        : await explainFailureStreamApi({}, { question: firstQuestion || q, messages, sessionId: session.id, signal }, (d) => setStreamingText((prev) => prev + d));
+      setStreamingText('');
       const nextTurn: AiTurn = {
         question: q, answer: r.text, model: r.model,
         usage: r.usage ?? null, contextTruncated: r.contextTruncated,
@@ -205,6 +209,7 @@ export const AiPanel: React.FC<AiPanelProps> = ({ pendingSession, onPendingConsu
       toast(`追问失败：${e.message}`, 'error');
     } finally {
       setAsking(false);
+      setStreamingText('');
     }
   };
 
@@ -244,7 +249,9 @@ export const AiPanel: React.FC<AiPanelProps> = ({ pendingSession, onPendingConsu
     setAsking(true);
     const signal = startRequest();
     try {
-      const r = await explainFailureApi({}, { question: q, signal });
+      setStreamingText('');
+      const r = await explainFailureStreamApi({}, { question: q, signal }, (d) => setStreamingText((prev) => prev + d));
+      setStreamingText('');
       setDraft('');
       setComposing(false);
       await refreshList();
@@ -254,6 +261,7 @@ export const AiPanel: React.FC<AiPanelProps> = ({ pendingSession, onPendingConsu
       toast(`提问失败：${e.message}`, 'error');
     } finally {
       setAsking(false);
+      setStreamingText('');
     }
   };
 
@@ -628,6 +636,12 @@ export const AiPanel: React.FC<AiPanelProps> = ({ pendingSession, onPendingConsu
               ) : (
                 <div className="max-w-[640px]">
                   <AiConversation turns={session.turns} />
+                </div>
+              )}
+              {asking && streamingText && (
+                <div className="max-w-[640px] rounded-card border border-ink-border bg-ink-elevated px-3 py-2 text-[12px] text-ink-text whitespace-pre-wrap leading-relaxed">
+                  {streamingText}
+                  <span className="animate-pulse">▍</span>
                 </div>
               )}
             </div>

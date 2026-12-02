@@ -138,6 +138,16 @@ const added = (list.games || []).find(g => g.id === add.game.id);
 added && added.isSteamDetected && String(added.steamSavePath).includes('123456')
   ? ok('保存后进入扫描列表且 Steam 存档被扫描器解析到') : fail('扫描列表未解析到', JSON.stringify(added || list.games?.length));
 
+// PCGW 紧凑缓存注入：离线候选应出现在分析结果中
+const pcgwCache = path.join(process.env.SXSM_DATA_DIR, 'pcgw-compact.json');
+fs.writeFileSync(pcgwCache, JSON.stringify({
+  version: 1, generatedAt: '2026-11-30T00:00:00Z', builtAt: '2026-11-30T00:00:00Z', rows: 1,
+  byAppId: { '123456': [{ path: '%APPDATA%\\PCGW\\My Cool Game', config: false, slot: '0', syncAll: true, title: 'My Cool Game' }] },
+}), 'utf8');
+const withPcgw = analyzeInstallFolder(gameInstall);
+withPcgw.steamCandidates.some((c) => c.source === 'pcgw')
+  ? ok('PCGW 缓存候选注入自定义游戏分析') : fail('PCGW 候选未注入', JSON.stringify(withPcgw.steamCandidates.map((c) => c.rel)));
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

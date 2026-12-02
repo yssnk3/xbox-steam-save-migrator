@@ -3,6 +3,9 @@ import { X, Loader2, ArrowRight, ArrowLeft, Layers, RefreshCw, FlaskConical, Plu
 import { GameItem, VerifyReport } from '../types';
 import { fetchSlots, migrateSlotsApi, SlotsReport, SlotEntry, SlotMapping } from '../services/api';
 import { useToast } from './Toast';
+import AppSelect from './ui/AppSelect';
+import AppCheckbox from './ui/AppCheckbox';
+import { AppTooltip } from './ui/AppTooltip';
 
 interface SlotMigrateModalProps {
   game: GameItem | null;
@@ -228,27 +231,27 @@ export const SlotMigrateModal: React.FC<SlotMigrateModalProps> = ({ game, onClos
               <div className="text-[12px] font-medium text-ink-muted">栏位映射（源栏 → 目标栏）</div>
               {mappings.map((m, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <select
-                    value={m.from}
-                    onChange={e => setMappings(prev => prev.map((x, j) => j === i ? { ...x, from: Number(e.target.value) } : x))}
-                    className="bg-ink-surface border border-ink-border text-ink-text text-[13px] rounded-btn px-2 py-2"
-                    aria-label="源栏位"
-                  >
-                    {srcNumbers.map(n => <option key={n} value={n}>源 第 {n} 栏</option>)}
-                  </select>
+                  <AppSelect
+                    value={String(m.from)}
+                    onChange={(v) => setMappings(prev => prev.map((x, j) => j === i ? { ...x, from: Number(v) } : x))}
+                    ariaLabel="源栏位"
+                    className="w-[130px]"
+                    options={srcNumbers.map(n => ({ value: String(n), label: `源 第 ${n} 栏` }))}
+                  />
                   {direction === 'xbox_to_steam' ? <ArrowRight className="w-4 h-4 text-ink-faint" /> : <ArrowLeft className="w-4 h-4 text-ink-faint" />}
-                  <select
-                    value={m.to}
-                    onChange={e => setMappings(prev => prev.map((x, j) => j === i ? { ...x, to: Number(e.target.value) } : x))}
-                    className="bg-ink-surface border border-ink-border text-ink-text text-[13px] rounded-btn px-2 py-2"
-                    aria-label="目标栏位"
-                  >
-                    {dstNumbers.map(n => <option key={n} value={n}>目标 第 {n} 栏</option>)}
-                  </select>
+                  <AppSelect
+                    value={String(m.to)}
+                    onChange={(v) => setMappings(prev => prev.map((x, j) => j === i ? { ...x, to: Number(v) } : x))}
+                    ariaLabel="目标栏位"
+                    className="w-[130px]"
+                    options={dstNumbers.map(n => ({ value: String(n), label: `目标 第 ${n} 栏` }))}
+                  />
                   {mappings.length > 1 && (
-                    <button onClick={() => setMappings(prev => prev.filter((_, j) => j !== i))} className="p-2 rounded-btn text-ink-faint hover:text-ink-danger hover:bg-ink-hover transition-colors" aria-label="删除该映射" title="删除该映射">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <AppTooltip content="删除该映射" side="top">
+                      <button onClick={() => setMappings(prev => prev.filter((_, j) => j !== i))} className="p-2 rounded-btn text-ink-faint hover:text-ink-danger hover:bg-ink-hover transition-colors" aria-label="删除该映射">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </AppTooltip>
                   )}
                 </div>
               ))}
@@ -259,10 +262,12 @@ export const SlotMigrateModal: React.FC<SlotMigrateModalProps> = ({ game, onClos
               >
                 <Plus className="w-3.5 h-3.5" /> 添加映射
               </button>
-              <label className="flex items-center gap-2 text-[12px] text-ink-muted select-none">
-                <input type="checkbox" checked={includeBackups} onChange={e => setIncludeBackups(e.target.checked)} className="accent-[color:var(--ink-accent)]" />
-                同时同步备份槽（restore 容器 / .bak 文件；缺失端自动跳过）
-              </label>
+              <AppCheckbox
+                id="slot-include-backups"
+                checked={includeBackups}
+                onChange={setIncludeBackups}
+                label="同时同步备份槽（restore 容器 / .bak 文件；缺失端自动跳过）"
+              />
               {(srcNumbers.length === 0 || dstNumbers.length === 0) && (
                 <div className="tone-warning rounded-btn px-3 py-2 text-[11px] flex items-start gap-2">
                   <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />

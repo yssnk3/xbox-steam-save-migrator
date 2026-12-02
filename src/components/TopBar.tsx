@@ -1,8 +1,9 @@
 import React from 'react';
-import { ChevronRight, MoreHorizontal, RefreshCw, Terminal, Star } from 'lucide-react';
+import { ChevronRight, MoreHorizontal, RefreshCw, Terminal, Star, Ruler } from 'lucide-react';
 import { TabKey } from './Sidebar';
 import { useLayout } from '../layout';
 import { DragHandle } from './DragHandle';
+import { AppTooltip } from './ui/AppTooltip';
 
 interface TopBarProps {
   activeTab: TabKey;
@@ -11,6 +12,8 @@ interface TopBarProps {
   onOpenLog: () => void;
   logCount: number;
   subtitle?: string;
+  layoutEditing?: boolean;
+  onToggleLayoutEditing?: () => void;
 }
 
 const TAB_META: Record<TabKey, { group: string; title: string }> = {
@@ -34,6 +37,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   isRefreshing,
   onOpenLog,
   logCount,
+  layoutEditing = false,
+  onToggleLayoutEditing,
 }) => {
   const meta = TAB_META[activeTab];
   const { topbarHeight } = useLayout();
@@ -58,8 +63,19 @@ export const TopBar: React.FC<TopBarProps> = ({
         </button>
       </nav>
 
-      {/* 操作区 */}
       <div className="flex items-center gap-0.5 shrink-0">
+        {onToggleLayoutEditing && (
+          <AppTooltip content={layoutEditing ? '关闭布局微调（隐藏拖拽手柄）' : '开启布局微调（显示拖拽手柄）'} side="bottom">
+            <button
+              onClick={onToggleLayoutEditing}
+              aria-pressed={layoutEditing}
+              className={`w-7 h-7 flex items-center justify-center rounded-btn transition-colors ${layoutEditing ? 'bg-ink-accent-soft text-ink-accent' : 'text-ink-muted hover:bg-ink-hover hover:text-ink-text'}`}
+              title="布局微调"
+            >
+              <Ruler className="w-4 h-4" />
+            </button>
+          </AppTooltip>
+        )}
         <button
           onClick={onRefresh}
           disabled={isRefreshing}

@@ -21,13 +21,14 @@ import SettingsPanel from './components/SettingsPanel';
 import { ManualConverter } from './components/ManualConverter';
 import { AiPanel } from './components/AiPanel';
 import { DragHandle } from './components/DragHandle';
-import { IdentifyMigratePanel } from './components/IdentifyMigratePanel';
 import { LogConsole } from './components/LogConsole';
 import { CustomGameModal } from './components/CustomGameModal';
-import { ConfirmDialog, ConfirmDialogConfig } from './components/ConfirmDialog';
+import { useConfirm } from './components/ui/AppConfirm';
 import { WelcomeScreen, isWelcomeDismissed, dismissWelcome } from './components/WelcomeScreen';
 import { useToast } from './components/Toast';
-import { Plus, Wrench, ChevronDown, ChevronUp, Terminal, RefreshCw } from 'lucide-react';
+import MigrationWorkspace from './components/MigrationWorkspace';
+import { Plus, Terminal, RefreshCw } from 'lucide-react';
+import { loadCachedLayoutEditing, useLayoutEditing, setLayoutEditing } from './layout';
 
 
 /** 每个 tab 在正文顶部的大标题与说明（Notion 页面标题形态） */
@@ -74,9 +75,9 @@ export const App: React.FC = () => {
  const [aiSessionCount, setAiSessionCount] = useState(0);
 
 
- // Confirm dialog state
- const [confirmConfig, setConfirmConfig] = useState<ConfirmDialogConfig | null>(null);
- const [confirmResolve, setConfirmResolve] = useState<((v: boolean) => void) | null>(null);
+ // 统一确认对话框（Radix 原语，替代旧 ConfirmDialog / window.confirm）
+ const showConfirm = useConfirm();
+ const layoutEditing = useLayoutEditing();
 
  // Safety net: if a migration never settles (backend crash / stale await), the
  // `isMigrating` flag would leave every transfer button disabled forever —
@@ -139,26 +140,7 @@ export const App: React.FC = () => {
  }
  }, [addLog]);
 
- const showConfirm = useCallback((config: ConfirmDialogConfig): Promise<boolean> => {
- return new Promise(resolve => {
- setConfirmConfig(config);
- setConfirmResolve(() => resolve);
- });
- }, []);
-
- const handleConfirm = () => {
- setConfirmConfig(null);
- confirmResolve?.(true);
- setConfirmResolve(null);
- };
-
- const handleCancelConfirm = () => {
- setConfirmConfig(null);
- confirmResolve?.(false);
- setConfirmResolve(null);
- };
-
-  const loadGames = async () => {
+ const loadGames = async () => {
     setLoadingGames(true);
     addLog('正在扫描全盘已安装的 Steam 与 Xbox PC Game Pass 存档路径...', 'info');
     try {
@@ -223,6 +205,7 @@ export const App: React.FC = () => {
     setAccent(cached.accent);
     // 布局同理：先用 localStorage 渲染，服务器值随后校正
     loadCachedLayout();
+    loadCachedLayoutEditing(); // 拖拽手柄默认隐藏；从本地缓存恢复「布局编辑」开关
     let cancelled = false;
     fetchSettings()
       .then(({ settings }) => {
@@ -497,6 +480,8 @@ export const App: React.FC = () => {
         isRefreshing={loadingGames}
         onOpenLog={() => setLogVisible(true)}
         logCount={logs.length}
+        layoutEditing={layoutEditing}
+        onToggleLayoutEditing={() => setLayoutEditing(!layoutEditing)}
       />
       <main className="flex-1 min-w-0 overflow-y-auto pb-32">
       <div
@@ -544,91 +529,22 @@ export const App: React.FC = () => {
         )}
 
  {activeTab === 'games' ? (
- <>
-        {/* 页面级快捷入口：常驻在正文顶部，不再藏在页尾 */}
-        {activeTab === 'games' && (
-          <div className="flex flex-wrap items-center gap-2 mb-5">
-            <button
-              onClick={() => setShowCustomGameModal(true)}
-              className="flex items-center gap-1.5 px-3 py-2 text-[13px] btn-ghost"
-              title="注册数据库里没有的游戏"
-            >
-              <Plus className="w-4 h-4" />
-              添加自定义游戏
-            </button>
-            <button
-              onClick={() => setAdvancedOpen(!advancedOpen)}
-              className="flex items-center gap-1.5 px-3 py-2 text-[13px] btn-ghost"
-              title="手动指定 WGS 目录进行解包/打包"
-            >
-              <Wrench className="w-4 h-4" />
-              高级 WGS 工具
-              {advancedOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </button>
-            <button
-              onClick={performGlobalScan}
-              disabled={loadingGames || libraryScanning}
-              className="flex items-center gap-1.5 px-3 py-2 text-[13px] btn-primary disabled:opacity-50"
-              title="重新扫描本机存档与 Xbox 游戏库"
-            >
-              <RefreshCw className={`w-4 h-4 ${loadingGames || libraryScanning ? 'animate-spin' : ''}`} />
-              {loadingGames || libraryScanning ? '扫描中…' : '重新扫描'}
-            </button>
-          </div>
-        )}
-
-        {/* 高级 WGS 工具内容：紧跟入口按钮展开，避免被推到页面末尾导致"点了没反应" */}
-        {advancedOpen && (
-          <div className="mb-5">
-            <ManualConverter onAddLog={addLog} />
-          </div>
-        )}
-
-        {/* Primary entry: pick a save folder → identify → one-click migrate */}
-        <IdentifyMigratePanel
+ <MigrationWorkspace
+ games={games}
+ loadingGames={loadingGames}
+ isMigrating={isMigrating}
  onAddLog={addLog}
  onMigrated={loadGames}
- isMigrating={isMigrating}
  onConfirmMigrate={confirmMigrate}
- onMigratingChange={setIsMigrating}
-          onPreviewGame={(gameId) => {
-            const g = games.find(x => x.id === gameId);
-            if (g) setTestGame(g);
-          }}
-          onFailure={(f) => {
-            const ctx = f.error
-              ? buildFailureContext({ error: f.error }, {
-                  direction: f.direction,
-                  stage: 'POST /api/manual/migrate',
-                  code: f.code || null,
-                  gameName: f.gameName || null,
-                })
-              : buildFailureContext({ verify: f.verify as any, message: f.message, backup: f.backup }, {
-                  direction: f.direction,
-                  stage: 'POST /api/manual/migrate',
-                  code: f.code || null,
-                  gameName: f.gameName || null,
-                });
-            setFailureHeadline(f.message || (f.error instanceof Error ? `移植失败：${f.error.message}` : '移植未成功'));
-            setFailureContext(ctx);
-          }}
-        />
-
- {/* Discovered saves on this PC */}
- <div className="mt-6">
-          <GameGrid
-            games={games}
-            onSelectGame={setSelectedGame}
-            onQuickMigrate={handleQuickMigrate}
-            onTestGame={setTestGame}
-            onSlots={setSlotGame}
-            isMigrating={isMigrating}
-            highlightKey={searchTarget?.tab === 'games' ? searchTarget.key : null}
-          />
- </div>
-
-        </>
-      ) : activeTab === 'backups' ? (
+ onPreviewGame={(gameId) => { const g = games.find(x => x.id === gameId); if (g) setTestGame(g); }}
+        onMigratingChange={setIsMigrating}
+ onSelectGame={setSelectedGame}
+ onQuickMigrate={handleQuickMigrate}
+ onSlots={setSlotGame}
+ onRescan={loadGames}
+ highlightKey={searchTarget?.tab === "games" ? searchTarget.key : null}
+ />
+ ) : activeTab === 'backups' ? (
  <BackupManager onAddLog={addLog} />
  ) : activeTab === 'xbox' ? (
           <XboxLibraryPanel
@@ -704,6 +620,11 @@ export const App: React.FC = () => {
           onClose={() => setFailureContext(null)}
           onGotoSettings={() => { setFailureContext(null); setActiveTab('settings'); }}
           onGotoBackups={() => { setFailureContext(null); setActiveTab('backups'); }}
+          onPreview={(gameId) => {
+            const g = games.find((x) => x.id === gameId);
+            setFailureContext(null);
+            if (g) setTestGame(g);
+          }}
           onContinueInPanel={(payload) => {
             setAiPending(payload);
             setActiveTab('ai');
@@ -720,15 +641,7 @@ export const App: React.FC = () => {
         onJump={handleSearchJump}
       />
 
-      {confirmConfig && (
-        <ConfirmDialog
-          {...confirmConfig}
-          onConfirm={handleConfirm}
-          onCancel={handleCancelConfirm}
-        />
-      )}
-
- {logVisible && (
+      {logVisible && (
  <LogConsole logs={logs} onClear={() => setLogs([])} onClose={() => setLogVisible(false)} />
  )}
 

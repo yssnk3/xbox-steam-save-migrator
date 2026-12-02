@@ -6,12 +6,14 @@ import crypto from 'crypto';
 import { execFile, spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { scanInstalledGames, resolveAppxInfos, readAppxManifestInfo, getXboxPackagesDir } from './gameDetector.js';
-import { extractWgsToFolder, parseContainersIndex, parseContainerFolderFiles, updateWgsInPlace, hasExistingWgsStructure } from './wgsEngine.js';
+import { extractWgsToFolder, parseContainersIndex, parseContainerFolderFiles, updateWgsInPlace, hasExistingWgsStructure, packFolderToWgs } from './wgsEngine.js';
 import { listSteamCloudMirrors, predictSteamToXbox, predictXboxToSteam } from './portability.js';
 import { createBackup, listBackups, restoreBackup, restoreBackupAuto, deleteBackup, pruneBackups } from './backupManager.js';
 import { addCustomGame, deleteCustomGame, getCustomGames } from './customGamesStore.js';
 import { analyzeInstallFolder } from './customGameAnalyzer.js';
 import { enumerateSteamSlots, enumerateXboxSlots } from './slotModel.js';
+import { syncPcgwBundle, getPcgwStatus, clearPcgwCache } from './pcgwBundle.js';
+import { enumeratePgsUserRoots, exportPgsBackup, extractPgsContainers } from './pgsSource.js';
 import { checkGameRunning, checkPlatformClient, closePlatformClient } from './processCheck.js';
 import { friendlyError } from './errorMessages.js';
 import { identifySavePath, resolveCounterpartPath, findGameById } from './gameIdentifier.js';
@@ -265,6 +267,27 @@ function writeSteamToXbox(filesInSteamDir, xboxPath, opts = {}) {
   }
 
   if (!hasExistingWgsStructure(xboxPath)) {
+    // 实验性逃生门：仅在调用方显式 allowRebuild 时从零构造 v14 结构。
+    // 默认仍然拒绝——猜容器名正是游戏读不到存档的主因。
+    if (opts.allowRebuild) {
+      const packed = packFolderToWgs(filesInSteamDir, xboxPath, opts.packageName || 'ManualPackage');
+      const blobs = packed.blobs.map((b) => {
+        const exists = Boolean(b.blobPath && fs.existsSync(b.blobPath));
+        const sizeOk = exists && fs.statSync(b.blobPath).size === b.size;
+        return { name: b.name, exists, sizeOk, md5Match: 'unchecked', blobPath: b.blobPath, size: b.size };
+      });
+      const verify = {
+        ok: packed.containersCount > 0 && blobs.every((b) => b.exists && b.sizeOk),
+        hashUnchecked: true,
+        targetPath: xboxPath,
+        mode: 'rebuild',
+        containers: packed.containersCount,
+        indexExists: fs.existsSync(idxPath),
+        blobs,
+        note: '实验性从零构建：容器名按文件名推断，游戏可能读不到。仅在你明确确认风险后执行；建议先在 Xbox 端启动一次游戏让游戏自己生成结构。',
+      };
+      return { result: packed, verify, rebuilt: true };
+    }
     return {
       result: null,
       verify: null,
@@ -1398,6 +1421,58 @@ app.get('/api/env', (req, res) => {
   }
 });
 
+// API: PCGamingWiki 存档路径数据包（可选，默认不联网）。
+// API: PGS（新形态）存档 —— 只读枚举 / 完整备份 / 提取 ContainersRoot。
+app.get('/api/pgs/roots', (req, res) => {
+  try {
+    res.json({ success: true, roots: enumeratePgsUserRoots() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: friendlyError(err) });
+  }
+});
+
+app.post('/api/pgs/export', (req, res) => {
+  const { userRoot, outputDir, snapshotId } = req.body || {};
+  if (!userRoot || !outputDir) return res.status(400).json({ success: false, error: '请提供 userRoot 与 outputDir' });
+  try {
+    res.json({ success: true, result: exportPgsBackup(userRoot, outputDir, snapshotId) });
+  } catch (err) {
+    res.status(400).json({ success: false, error: friendlyError(err) });
+  }
+});
+
+app.post('/api/pgs/extract', (req, res) => {
+  const { userRoot, outputDir, snapshotId } = req.body || {};
+  if (!userRoot || !outputDir) return res.status(400).json({ success: false, error: '请提供 userRoot 与 outputDir' });
+  try {
+    res.json({ success: true, result: extractPgsContainers(userRoot, outputDir, snapshotId) });
+  } catch (err) {
+    res.status(400).json({ success: false, error: friendlyError(err) });
+  }
+});
+
+app.get('/api/pcgw/status', (req, res) => {
+  try {
+    res.json({ success: true, ...getPcgwStatus() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: friendlyError(err) });
+  }
+});
+
+app.post('/api/pcgw/sync', (req, res) => {
+  // 启动后台同步并立即返回；UI 轮询 /status 显示真实阶段。
+  void syncPcgwBundle();
+  res.json({ success: true, started: true });
+});
+
+app.delete('/api/pcgw', (req, res) => {
+  try {
+    res.json({ success: true, ...clearPcgwCache() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: friendlyError(err) });
+  }
+});
+
 app.put('/api/settings', (req, res) => {
   try {
     writeSettings(req.body || {});
@@ -1465,6 +1540,56 @@ app.post('/api/ai/explain-failure', async (req, res) => {
 });
 
 // API: AI 诊断会话列表
+// API: AI 失败诊断（SSE 流式）——逐 token 推送，结束时落盘同一会话。
+app.post('/api/ai/explain-failure/stream', async (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  const context = req.body?.context || {};
+  const messages = req.body?.messages;
+  const logs = req.body?.logs;
+  const sessionIdReq = req.body?.sessionId || null;
+  const question = req.body?.question || null;
+  try {
+    const result = await explainFailure(context, {
+      messages, logs, question,
+      onDelta: (delta) => {
+        if (!res.writableEnded) res.write(`data: ${JSON.stringify({ delta })}\n\n`);
+      },
+    });
+    let sessionId = null;
+    try {
+      const isFollowUp = Array.isArray(messages) && messages.length > 0;
+      const lastUserMsg = isFollowUp
+        ? [...messages].reverse().find((m) => m?.role === 'user')?.content
+        : question;
+      if (sessionIdReq || !isFollowUp) {
+        const session = appendAiHistory({
+          sessionId: sessionIdReq,
+          context,
+          question: lastUserMsg || null,
+          answer: result.text,
+          model: result.model,
+          title: req.body?.title || null,
+          replaceTurns: req.body?.replaceTurns === true,
+          usage: result.usage || null,
+          contextTruncated: Boolean(result.contextTruncated),
+        });
+        sessionId = session?.id || null;
+      }
+    } catch { /* 历史写入失败不影响本次回答 */ }
+    res.write(`data: ${JSON.stringify({
+      done: true, text: result.text, model: result.model,
+      usage: result.usage || null, contextTruncated: Boolean(result.contextTruncated), sessionId,
+    })}\n\n`);
+  } catch (err) {
+    const code = err instanceof AiError ? err.code : 'AI_UNKNOWN';
+    res.write(`data: ${JSON.stringify({ error: err.message || friendlyError(err), code })}\n\n`);
+  }
+  res.end();
+});
+
 app.get('/api/ai/history', (req, res) => {
   try {
     res.json({ success: true, history: listAiHistory() });
@@ -1546,7 +1671,7 @@ app.post('/api/manual/extract', (req, res) => {
 // structure-preserving writer as the migration routes, and backs up the target
 // first — this route used to call the destructive rebuild with no backup at all.
 app.post('/api/manual/pack', async (req, res) => {
-  const { inputFolderPath, targetWgsFolderPath } = req.body;
+  const { inputFolderPath, targetWgsFolderPath, packageName, allowRebuild } = req.body;
   if (!inputFolderPath || !targetWgsFolderPath) {
     return res.status(400).json({ success: false, error: 'Missing folder paths' });
   }
@@ -1567,9 +1692,18 @@ app.post('/api/manual/pack', async (req, res) => {
       backupInfo = await backupAndPrune(targetWgsFolderPath, 'manual-pack', 'xbox', { restoreTargetPath: targetWgsFolderPath, direction: 'pack', gameName: null });
     }
 
-    const { result, verify, refused } = writeSteamToXbox(files, targetWgsFolderPath);
+    const { result, verify, refused, rebuilt } = writeSteamToXbox(files, targetWgsFolderPath, {
+      packageName: packageName || 'ManualPackage',
+      allowRebuild: allowRebuild === true,
+    });
     if (refused) return res.status(400).json({ success: false, code: 'BYTE_INCOMPATIBLE', error: refused });
-    res.json({ success: true, backup: backupInfo, verify, result });
+    res.json({
+      success: true,
+      backup: backupInfo,
+      verify,
+      result,
+      warnings: rebuilt ? ['实验性从零构建：容器名按文件名推断，游戏可能读不到；请启动游戏读档确认，异常时用备份恢复。'] : [],
+    });
   } catch (err) {
     res.status(500).json({ success: false, error: friendlyError(err) });
   }

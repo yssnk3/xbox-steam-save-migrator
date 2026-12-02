@@ -216,6 +216,8 @@ export async function explainFailure(context, options = {}) {
         messages,
         temperature: 0.3,
         max_tokens: 1200,
+        stream: Boolean(options.onDelta),
+        ...(options.onDelta ? { stream_options: { include_usage: true } } : {}),
       }),
       signal: controller.signal,
     });
@@ -226,7 +228,8 @@ export async function explainFailure(context, options = {}) {
     const detail = err?.cause?.code || err?.message || String(err);
     throw new AiError('AI_NETWORK', `无法连接 AI 服务：${detail}。请检查 Base URL 与网络（含代理/防火墙）`);
   } finally {
-    clearTimeout(timer);
+    // 流式响应体读取期间仍需超时保护，clear 放在读取结束后。
+    if (!options.onDelta) clearTimeout(timer);
   }
 
   if (res.status === 401 || res.status === 403) {
@@ -238,6 +241,42 @@ export async function explainFailure(context, options = {}) {
   if (!res.ok) {
     const body = await res.text().catch(() => '');
     throw new AiError('AI_HTTP', `AI 服务返回 HTTP ${res.status}：${body.slice(0, 200)}`);
+  }
+
+  if (options.onDelta) {
+    let text = '';
+    let usage = null;
+    let model = settings.model;
+    const decoder = new TextDecoder();
+    let buffer = '';
+    try {
+      for await (const chunk of res.body) {
+        buffer += decoder.decode(chunk, { stream: true });
+        let sep;
+        while ((sep = buffer.indexOf('\n\n')) >= 0) {
+          const event = buffer.slice(0, sep);
+          buffer = buffer.slice(sep + 2);
+          const line = event.split(/\r?\n/).find((l) => l.startsWith('data:'));
+          if (!line) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const json = JSON.parse(payload);
+            if (json.model) model = json.model;
+            if (json.usage) usage = json.usage;
+            const delta = json.choices?.[0]?.delta?.content;
+            if (typeof delta === 'string' && delta) {
+              text += delta;
+              options.onDelta(delta);
+            }
+          } catch { /* 忽略非 JSON 心跳 */ }
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!text.trim()) throw new AiError('AI_BAD_RESPONSE', 'AI 流式响应没有可用内容');
+    return { text: text.trim(), model, usage, contextTruncated };
   }
 
   let data;

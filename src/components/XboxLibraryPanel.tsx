@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Library, Play, RefreshCw, Search, CloudOff, CloudUpload, Loader2 } from 'lucide-react';
 import { XboxInstalledGame, XboxCloudSyncStopResult } from '../types';
-import { fetchXboxLibrary, launchXboxGame, checkXboxGameRunning, stopXboxCloudSync, getXboxCloudSyncStatus } from '../services/api';
+import { fetchXboxLibrary, launchXboxGame, checkXboxGameRunning, stopXboxCloudSync, getXboxCloudSyncStatus, fetchPgsRoots, exportPgsBackupApi, pickFolder, PgsRoot } from '../services/api';
 import { useToast } from './Toast';
+import AppCheckbox from './ui/AppCheckbox';
+import { EmptyState } from './ui/States';
 import { ConfirmDialog, ConfirmDialogConfig } from './ConfirmDialog';
 
 interface XboxLibraryPanelProps {
@@ -46,6 +48,23 @@ const XboxLibraryPanel: React.FC<XboxLibraryPanelProps> = ({
  const [stopping, setStopping] = useState(false);
  const [stopResult, setStopResult] = useState<XboxCloudSyncStopResult | null>(null);
  const [cloudStage, setCloudStage] = useState('');
+ const [pgsRoots, setPgsRoots] = useState<PgsRoot[]>([]);
+
+ useEffect(() => {
+  fetchPgsRoots().then((d) => setPgsRoots(d.roots || [])).catch(() => {});
+ }, []);
+
+ const handlePgsExport = useCallback(async (root: PgsRoot) => {
+  const out = await pickFolder({ title: '选择 PGS 备份输出目录' });
+  if (!out) return;
+  try {
+   const r = await exportPgsBackupApi(root.dir, out);
+   toast(`PGS 备份完成：${r.result.files} 个文件 + SHA-256 清单`, 'success');
+   onAddLog(`PGS 备份：${root.gameId} 快照 ${r.result.snapshotId} → ${r.result.outputDir}`, 'success');
+  } catch (e: any) {
+   toast(`PGS 备份失败：${e.message}`, 'error');
+  }
+ }, [toast, onAddLog]);
 
  const [confirmConfig, setConfirmConfig] = useState<ConfirmDialogConfig | null>(null);
  const confirmResolve = useRef<((v: boolean) => void) | null>(null);
@@ -248,7 +267,37 @@ const XboxLibraryPanel: React.FC<XboxLibraryPanelProps> = ({
  )}
  </div>
 
- {/* 游戏库区 */}
+ {/* PGS（新形态）存档：只读枚举 + 完整备份 */}
+        {pgsRoots.length > 0 && (
+          <div className="panel p-4 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CloudUpload className="w-3.5 h-3.5 text-ink-muted" />
+                <h3 className="text-[14px] font-medium text-ink-text">PGS 存档（新形态）</h3>
+                <span className="badge bg-ink-elevated text-ink-muted">{pgsRoots.length}</span>
+              </div>
+            </div>
+            <p className="text-[11px] text-ink-faint leading-relaxed">
+              新游戏把存档放在 XboxGames/GameSave/pgs。此处只读；「导出备份」会复制当前快照并生成 SHA-256 清单，不写回 PGS。
+            </p>
+            <div className="space-y-1.5">
+              {pgsRoots.map((root) => (
+                <div key={root.dir} className="flex items-center gap-2 rounded-btn border border-ink-borderSoft px-3 py-2">
+                  <span className="font-mono text-[12px] text-ink-text shrink-0">{root.gameId}</span>
+                  <span className="text-[11px] text-ink-faint shrink-0">XUID {root.xuid}</span>
+                  <span className="text-[11px] text-ink-muted truncate flex-1" title={root.dir}>
+                    快照 {root.current || root.snapshots[root.snapshots.length - 1] || '—'}
+                  </span>
+                  <button onClick={() => handlePgsExport(root)} className="btn-ghost px-2.5 py-1.5 text-[12px] shrink-0">
+                    导出备份
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 游戏库区 */}
  <div className="space-y-3">
  <div className="flex flex-wrap items-center gap-2">
         <button
@@ -269,22 +318,14 @@ const XboxLibraryPanel: React.FC<XboxLibraryPanelProps> = ({
  className="w-full pl-7 pr-2 py-1.5 text-[13px] border border-ink-border rounded-btn hover:border-ink-faint focus:outline-none focus:border-ink-accent focus:shadow-[0_0_0_2px_var(--ink-accent-soft)] bg-ink-base text-ink-text placeholder:text-ink-faint"
  />
  </div>
- <label className="flex items-center gap-1.5 text-[12px] text-ink-muted cursor-pointer select-none">
- <input
- type="checkbox"
- checked={showAll}
- onChange={e => setShowAll(e.target.checked)}
- className="w-3.5 h-3.5 accent-[color:var(--ink-accent)]"
- />
- 显示全部应用
- </label>
- </div>
+<AppCheckbox id="xbox-show-all" checked={showAll} onChange={setShowAll} label="显示全部应用" />
+</div>
 
       {!hasScanned && !scanning && (
-        <p className="t-meta py-8 text-center">点左下角「扫描」加载本机已安装的 Game Pass 游戏</p>
+        <div className="py-6"><EmptyState title="尚未加载游戏库" hint="在左侧点「扫描」以枚举本机已安装的 Game Pass 应用（含 AUMID 直启）。" icon={<Library className="w-4 h-4" />} /></div>
       )}
       {hasScanned && filtered.length === 0 && !scanning && (
-        <p className="t-meta py-8 text-center">没有匹配的结果</p>
+        <div className="py-6"><EmptyState title="没有匹配的结果" hint="换个关键词，或勾选「显示全部应用」查看非游戏组件。" /></div>
       )}
 
         <div className="panel divide-y divide-ink-borderSoft overflow-hidden">

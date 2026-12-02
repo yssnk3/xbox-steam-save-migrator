@@ -137,11 +137,11 @@ export async function manualExtractWgs(wgsFolderPath: string, outputFolderPath: 
   });
 }
 
-export async function manualPackWgs(inputFolderPath: string, targetWgsFolderPath: string, packageName?: string) {
+export async function manualPackWgs(inputFolderPath: string, targetWgsFolderPath: string, packageName?: string, allowRebuild?: boolean) {
   return apiFetch('/api/manual/pack', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ inputFolderPath, targetWgsFolderPath, packageName }),
+    body: JSON.stringify({ inputFolderPath, targetWgsFolderPath, packageName, allowRebuild }),
   });
 }
 
@@ -418,6 +418,52 @@ export async function getXboxCloudSyncStatus(): Promise<CloudSyncProgress> {
   return apiFetch('/api/xbox/stop-cloud-sync/status');
 }
 
+// ===== PCGamingWiki 数据包（可选） =====
+
+export interface PcgwStatus {
+  ready: boolean;
+  version: number | null;
+  generatedAt: string | null;
+  rows: number;
+  builtAt: string | null;
+  syncing: boolean;
+  error: string | null;
+}
+
+export async function fetchPcgwStatus(): Promise<PcgwStatus> {
+  return apiFetch('/api/pcgw/status');
+}
+
+export async function syncPcgwBundleApi(): Promise<{ started: boolean }> {
+  return apiFetch('/api/pcgw/sync', { method: 'POST' });
+}
+
+export async function clearPcgwApi(): Promise<PcgwStatus> {
+  return apiFetch('/api/pcgw', { method: 'DELETE' });
+}
+
+// ===== PGS（新形态）存档 =====
+
+export interface PgsRoot {
+  xuid: string;
+  gameId: string;
+  dir: string;
+  current: string | null;
+  snapshots: string[];
+}
+
+export async function fetchPgsRoots(): Promise<{ roots: PgsRoot[] }> {
+  return apiFetch('/api/pgs/roots');
+}
+
+export async function exportPgsBackupApi(userRoot: string, outputDir: string, snapshotId?: string) {
+  return apiFetch('/api/pgs/export', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userRoot, outputDir, snapshotId }),
+  });
+}
+
 // ===== 备份版本化还原 =====
 
 export async function restoreBackupAutoApi(backupPath: string) {
@@ -492,6 +538,74 @@ export async function explainFailureApi(
       replaceTurns: options.replaceTurns,
     }),
   });
+}
+
+export async function explainFailureStreamApi(
+  context: FailureContext,
+  options: {
+    messages?: { role: 'user' | 'assistant'; content: string }[];
+    logs?: { type?: string; message: string }[];
+    sessionId?: string | null;
+    question?: string | null;
+    title?: string | null;
+    replaceTurns?: boolean;
+    signal?: AbortSignal;
+  } = {},
+  onDelta?: (delta: string) => void,
+): Promise<AiExplanation & { sessionId?: string | null }> {
+  const res = await fetch(`${API_BASE}/api/ai/explain-failure/stream`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: options.signal,
+    body: JSON.stringify({
+      context,
+      messages: options.messages,
+      logs: options.logs,
+      sessionId: options.sessionId,
+      question: options.question,
+      title: options.title,
+      replaceTurns: options.replaceTurns,
+    }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError(data.error || 'Request failed', data.code || null, data.context || null);
+  }
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let text = '';
+  let done: any = null;
+  while (true) {
+    const { done: finished, value } = await reader.read();
+    if (finished) break;
+    buffer += decoder.decode(value, { stream: true });
+    let sep;
+    while ((sep = buffer.indexOf('\n\n')) >= 0) {
+      const event = buffer.slice(0, sep);
+      buffer = buffer.slice(sep + 2);
+      const line = event.split(/\r?\n/).find((l) => l.startsWith('data:'));
+      if (!line) continue;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === '[DONE]') continue;
+      try {
+        const json = JSON.parse(payload);
+        if (json.error) throw new ApiError(json.error, json.code || null, null);
+        if (json.delta) { text += json.delta; onDelta?.(json.delta); }
+        if (json.done) done = json;
+      } catch (e) {
+        if (e instanceof ApiError) throw e;
+      }
+    }
+  }
+  if (!done) throw new ApiError('AI 流式响应意外结束', 'AI_BAD_RESPONSE', null);
+  return {
+    text: done.text || text,
+    model: done.model,
+    usage: done.usage ?? null,
+    contextTruncated: Boolean(done.contextTruncated),
+    sessionId: done.sessionId ?? null,
+  };
 }
 
 // ===== 环境自检 =====

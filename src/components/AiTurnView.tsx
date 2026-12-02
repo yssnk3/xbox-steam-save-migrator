@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Copy } from 'lucide-react';
 import { AiTurn } from '../types';
 
 /**
@@ -93,6 +93,16 @@ export const AiConversation: React.FC<AiConversationProps> = ({ turns, compact }
             </div>
           )}
           <AiTurnView text={turn.answer} compact={compact} />
+          <div className="flex justify-end">
+            <button
+              onClick={() => { void navigator.clipboard?.writeText(turn.answer); }}
+              className="text-[10px] text-ink-faint hover:text-ink-text transition-colors flex items-center gap-1"
+              title="复制本轮回答"
+            >
+              <Copy className="w-3 h-3" />
+              复制
+            </button>
+          </div>
           {(turn.model || turn.usage || turn.contextTruncated) && (
             <div className="text-[10px] text-ink-faint flex items-center gap-2 flex-wrap">
               {turn.model && <span>模型 {turn.model}</span>}
