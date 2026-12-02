@@ -5,8 +5,8 @@
  */
 import { buildUserMessage } from '../server/aiAssistant.js';
 
-const P = 'C:\\Users\\nsejx\\Documents\\Steam\\userdata\\123\\remote';
-const X = 'C:\\Users\\nsejx\\AppData\\Local\\Packages\\Foo\\SystemAppData\\wgs\\0009';
+const P = 'C:\\Users\\tester\\Documents\\Steam\\userdata\\123\\remote';
+const X = 'C:\\Users\\tester\\AppData\\Local\\Packages\\Foo\\SystemAppData\\wgs\\0009';
 const prompt = buildUserMessage(
   {
     stage: 'POST /api/migrate',
@@ -27,7 +27,7 @@ const check = (name, cond, detail = '') => {
 };
 
 console.log('\n========== AI prompt path masking ==========');
-check('error 中的完整路径被脱敏', !prompt.includes('C:\\Users\\nsejx'), prompt.slice(-200));
+check('error 中的完整路径被脱敏', !prompt.includes('C:\\Users\\tester'), prompt.slice(-200));
 check('warnings 中的完整路径被脱敏', !prompt.includes(P));
 check('log 中的完整路径被脱敏', !prompt.includes(X));
 check('verify.note 中的完整路径被脱敏', !prompt.includes('目标 ' + X));
