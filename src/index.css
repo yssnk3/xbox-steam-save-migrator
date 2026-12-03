@@ -8,36 +8,38 @@
    - 强调色由 [data-accent="..."] 覆盖 --ink-accent
    - 所有组件类与 Tailwind ink-* 引用这些变量，切换主题无需改组件
 
-   与上一版（液态玻璃）的关键差异：
-   1. 底色改为单一中性渐变，去掉彩色环境光斑——塑料感主因
-   2. 删除每块面板顶部镜面高光与斜向光斑（::before），删除按钮 sheen 扫光
-   3. 层级改为 Win11 两层式：base 页面底 / surface 内容层；阴影单层投影 + 1px 细线
+   与更早两版的关键差异（当前版 = 有玻璃质感、但不塑料）：
+   1. 底色是中性渐变 + 一团低透明度冷灰环境光：既让 blur 有东西可折射，又不搞彩色光斑（塑料感主因）
+   2. 删除每块面板顶部的大块镜面高光与斜向光斑（::before），删除按钮 sheen 扫光
+   3. 层级改为 Win11 两层式：base 页面底 / surface 内容层；阴影单层投影 + 1px 细线 + 1px 顶部亮边
    4. 交互底色用低强度灰阶变化，不用「白色提亮」
-   5. 保留轻 backdrop-blur 做浮层与骨架层次，但 saturate 固定 100%，不放大彩色
+   5. 玻璃靠「半透明 + blur + saturate」成立，不是靠高光：surface 透明度回到 0.7 一档，saturate 140%
    ============================================================ */
 :root {
-  /* ---- 底色：单一中性底色，不再用彩色环境光渐变（塑料感主因）---- */
-  --ambient-bg: linear-gradient(180deg, #f7f7f8 0%, #f4f4f5 100%);
-  --ambient-bg-base: #f4f4f5;
+  /* ---- 底色：中性渐变 + 一团低透明度冷灰环境光，给 blur 留折射面 ---- */
+  --ambient-bg:
+    radial-gradient(120% 80% at 18% -10%, rgba(96, 128, 190, 0.16) 0%, rgba(96, 128, 190, 0) 60%),
+    linear-gradient(180deg, #f7f7f8 0%, #f1f2f4 100%);
+  --ambient-bg-base: #f1f2f4;
 
-  /* ---- 材质参数：保留极轻模糊做层次，但不做光泽 ---- */
+  /* ---- 材质参数：半透明 + blur + 适度 saturate，玻璃靠这三样，不靠高光 ---- */
   --glass-blur: 16px;
-  --glass-saturate: 100%;
-  --glass-border: rgba(255, 255, 255, 0.9);
+  --glass-saturate: 150%;
+  --glass-border: rgba(255, 255, 255, 0.55);
   --glass-hairline: rgba(24, 30, 48, 0.09);
-  --glass-highlight: transparent;
+  --glass-highlight: rgba(255, 255, 255, 0.55);
   --glass-sheen: transparent;
-  --glass-panel-gradient: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.82) 100%);
-  --glass-chrome-tint: rgba(250, 250, 250, 0.9);
-  --glass-strong-tint: rgba(255, 255, 255, 0.96);
+  --glass-panel-gradient: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.66) 100%);
+  --glass-chrome-tint: rgba(252, 252, 253, 0.8);
+  --glass-strong-tint: rgba(255, 255, 255, 0.86);
   --glass-fallback: #fafafa;
 
   /* ---- 表面层级：Win11 两层式。base=页面底，surface=内容层（卡片细分隔）---- */
-  --ink-sidebar: rgba(250, 250, 250, 0.9);
-  --ink-base: rgba(255, 255, 255, 0.88);
-  --ink-surface: rgba(255, 255, 255, 0.92);
-  --ink-elevated: rgba(244, 244, 245, 0.85);
-  --ink-raised: rgba(255, 255, 255, 0.98);
+  --ink-sidebar: rgba(252, 252, 253, 0.8);
+  --ink-base: rgba(255, 255, 255, 0.68);
+  --ink-surface: rgba(255, 255, 255, 0.72);
+  --ink-elevated: rgba(244, 244, 245, 0.6);
+  --ink-raised: rgba(255, 255, 255, 0.82);
 
   /* ---- 文字：近实色 ---- */
   --ink-text: #1f2024;
@@ -77,14 +79,16 @@
   --active-bg: rgba(24, 30, 48, 0.09);
   --selected-bg: rgba(24, 30, 48, 0.07);
 
-  /* ---- 阴影：Win11 单层投影 + 1px 描边，无内嵌高光 ---- */
+  /* ---- 阴影：Win11 单层投影 + 1px 顶部亮边（Fluent 分层描边），不做塑料高光 ---- */
   --shadow-raise: none;
-  --shadow-inset: none;
+  --shadow-inset: inset 0 1px 0 var(--glass-highlight);
   --shadow-card:
+    inset 0 1px 0 var(--glass-highlight),
     0 0 0 1px var(--glass-hairline),
     0 1px 2px rgba(16, 24, 40, 0.05),
     0 4px 12px rgba(16, 24, 40, 0.06);
   --shadow-float:
+    inset 0 1px 0 var(--glass-highlight),
     0 0 0 1px rgba(24, 30, 48, 0.1),
     0 8px 16px rgba(16, 24, 40, 0.14);
   --shadow-menu: var(--shadow-float);
@@ -101,26 +105,28 @@
 }
 
 [data-theme='dark'] {
-  --ambient-bg: linear-gradient(180deg, #1c1d21 0%, #191a1e 100%);
-  --ambient-bg-base: #191a1e;
+  --ambient-bg:
+    radial-gradient(120% 80% at 18% -10%, rgba(96, 128, 190, 0.2) 0%, rgba(96, 128, 190, 0) 60%),
+    linear-gradient(180deg, #1c1d21 0%, #17181c 100%);
+  --ambient-bg-base: #17181c;
 
   --glass-blur: 16px;
-  --glass-saturate: 100%;
-  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-saturate: 150%;
+  --glass-border: rgba(255, 255, 255, 0.12);
   --glass-hairline: rgba(255, 255, 255, 0.09);
-  --glass-highlight: transparent;
+  --glass-highlight: rgba(255, 255, 255, 0.1);
   --glass-sheen: transparent;
-  --glass-panel-gradient: linear-gradient(180deg, rgba(45, 47, 54, 0.88) 0%, rgba(39, 41, 47, 0.84) 100%);
-  --glass-chrome-tint: rgba(37, 38, 43, 0.9);
-  --glass-strong-tint: rgba(48, 50, 57, 0.96);
+  --glass-panel-gradient: linear-gradient(180deg, rgba(45, 47, 54, 0.8) 0%, rgba(37, 39, 46, 0.74) 100%);
+  --glass-chrome-tint: rgba(30, 32, 38, 0.78);
+  --glass-strong-tint: rgba(40, 42, 49, 0.86);
   --glass-fallback: #212226;
   --glass-fallback: #14161e;
 
-  --ink-sidebar: rgba(37, 38, 43, 0.9);
-  --ink-base: rgba(45, 47, 54, 0.88);
-  --ink-surface: rgba(48, 50, 57, 0.9);
+  --ink-sidebar: rgba(30, 32, 38, 0.78);
+  --ink-base: rgba(45, 47, 54, 0.72);
+  --ink-surface: rgba(48, 50, 57, 0.78);
   --ink-elevated: rgba(255, 255, 255, 0.05);
-  --ink-raised: rgba(58, 60, 68, 0.95);
+  --ink-raised: rgba(58, 60, 68, 0.82);
 
   --ink-text: #e7e8ee;
   --ink-muted: #a7abb6;
@@ -156,10 +162,12 @@
   --selected-bg: rgba(255, 255, 255, 0.08);
 
   --shadow-card:
+    inset 0 1px 0 var(--glass-highlight),
     0 0 0 1px var(--glass-hairline),
     0 1px 2px rgba(0, 0, 0, 0.3),
     0 4px 12px rgba(0, 0, 0, 0.25);
   --shadow-float:
+    inset 0 1px 0 var(--glass-highlight),
     0 0 0 1px rgba(0, 0, 0, 0.4),
     0 8px 16px rgba(0, 0, 0, 0.45);
   --shadow-menu: var(--shadow-float);
@@ -214,8 +222,8 @@
   /* ---------- 表面：Win11 两层式。base=页面底，surface=内容层（细分隔）---------- */
   .panel {
     background-color: var(--ink-surface);
-    -webkit-backdrop-filter: blur(var(--glass-blur));
-    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
     border: 1px solid var(--glass-hairline);
     border-radius: 14px;
     box-shadow: var(--shadow-card);
@@ -224,8 +232,8 @@
 
   .panel-inset {
     background-color: var(--ink-elevated);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px) saturate(var(--glass-saturate));
+    backdrop-filter: blur(12px) saturate(var(--glass-saturate));
     border: 1px solid var(--ink-border-soft);
     border-radius: 10px;
   }
@@ -233,36 +241,36 @@
   /* ---------- 侧边栏 / 顶栏骨架：底面，不加深表面 ---------- */
   .surface-glass {
     background-color: var(--glass-chrome-tint);
-    -webkit-backdrop-filter: blur(var(--glass-blur));
-    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   }
 
   .surface-glass-topbar {
     background-color: var(--glass-strong-tint);
-    -webkit-backdrop-filter: blur(var(--glass-blur));
-    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   }
 
   .surface-glass-strong {
     background-color: var(--glass-strong-tint);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px) saturate(var(--glass-saturate));
+    backdrop-filter: blur(18px) saturate(var(--glass-saturate));
     border: 1px solid var(--glass-hairline);
     box-shadow: var(--shadow-card);
   }
 
-  /* ---------- 浮层容器：深表面 + 阴影，不做光泽 ---------- */
+  /* ---------- 浮层容器：半透明深表面 + 阴影 ---------- */
   .glass-panel {
     position: relative;
     background-color: var(--glass-strong-tint);
-    -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 6px));
-    backdrop-filter: blur(calc(var(--glass-blur) + 6px));
+    -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 6px)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(calc(var(--glass-blur) + 6px)) saturate(var(--glass-saturate));
     border: 1px solid var(--glass-border);
     border-radius: 18px;
     box-shadow: var(--shadow-float);
   }
 
-  /* ---------- 模态遮罩：暗化后聚焦内容，不折射 ---------- */
+  /* ---------- 模态遮罩：暗化后聚焦内容 ---------- */
   .overlay-glass {
     background: rgba(12, 14, 20, 0.32);
     -webkit-backdrop-filter: blur(6px);
@@ -296,8 +304,8 @@
   .btn-ghost {
     position: relative;
     background-color: var(--ink-elevated);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px) saturate(var(--glass-saturate));
+    backdrop-filter: blur(10px) saturate(var(--glass-saturate));
     color: var(--ink-text);
     border: 1px solid var(--ink-border);
     border-radius: 10px;
