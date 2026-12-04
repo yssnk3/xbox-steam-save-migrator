@@ -1,6 +1,6 @@
 {
   "name": "xbox-steam-save-migrator",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "author": "xbox-steam-migrator",
   "description": "Steam & Xbox PC Game Pass Save Migration and Conversion Tool",

@@ -1,7 +1,7 @@
 # 发布清单（Release Checklist）
 
 1. **前置检查**
-   - [ ] `npm test` 全绿（当前基线：287+ PASS，0 FAIL）
+   - [ ] `npm test` 全绿（当前基线：279 PASS，0 FAIL）
    - [ ] `npm run build` 通过
    - [ ] 更新 `package.json` 版本号与 `README.md` 变更说明
 2. **打包**

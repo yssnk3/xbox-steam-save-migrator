@@ -86,7 +86,7 @@ npm run electron:build
 
 | 文件 | 说明 |
 |---|---|
-| `Steam-Xbox-Save-Migrator 1.0.0.exe` | **单文件便携版**（约 77MB），双击即用，无需安装 |
+| `Steam-Xbox-Save-Migrator 1.1.0.exe` | **单文件便携版**（约 77MB），双击即用，无需安装 |
 | `win-unpacked/` | 免安装目录版，启动更快（不必先解压） |
 
 > 首次运行单文件版需解压约 77MB，冷启动约 15–25 秒；目录版启动更快。
